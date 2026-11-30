@@ -1,0 +1,290 @@
+using System.IO;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Windows.Media.Control;
+
+namespace Tessa
+{
+    public class PairedDevice
+    {
+        public string Token { get; set; } = "";
+        public string Name { get; set; } = "";
+    }
+
+    // ---------------- Ayarlar ----------------
+    public class Settings
+    {
+        public static readonly string Dir =
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Tessa");
+        static string FilePath => Path.Combine(Dir, "settings.json");
+
+        /// <summary>Tabletten gelen dosyaların klasör kökü (Tabletten alt klasörü).</summary>
+        public string SyncRoot { get; set; } =
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Tessa");
+        /// <summary>Tabletten/telefondan gelen dosyaların kaydedildiği klasör.</summary>
+        public string InboxPath { get; set; } =
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "OneDrive", "Masaüstü", "3-1", "tessa");
+        public string Theme { get; set; } = "Lavanta";
+        /// <summary>Eşleşmiş cihazlar (tablet, telefon...). Her birinin kendi gizli anahtarı var.</summary>
+        public List<PairedDevice> Devices { get; set; } = new List<PairedDevice>();
+        /// <summary>Panoya kopyalanan görüntüyü (Win+Shift+S vb.) otomatik tablete gönder.</summary>
+        public bool AutoClipboard { get; set; } = false;
+        public List<string> CalendarUrls { get; set; } = new List<string>();
+        public List<string> Shelf { get; set; } = new List<string>();
+
+        public static Settings Load()
+        {
+            try
+            {
+                // Eski "Yuzey" adından taşı (tema, takvim, raf korunur)
+                var old = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Yuzey", "settings.json");
+                if (!File.Exists(FilePath) && File.Exists(old))
+                {
+                    Directory.CreateDirectory(Dir);
+                    File.Copy(old, FilePath);
+                }
+                if (File.Exists(FilePath))
+                {
+                    var st = JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new Settings();
+                    if (st.SyncRoot.EndsWith("\\Yuzey", StringComparison.OrdinalIgnoreCase))
+                        st.SyncRoot = st.SyncRoot.Substring(0, st.SyncRoot.Length - 5) + "Tessa";
+                    return st;
+                }
+            }
+            catch { }
+            return new Settings();
+        }
+
+        public void Save()
+        {
+            try
+            {
+                Directory.CreateDirectory(Dir);
+                File.WriteAllText(FilePath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+            }
+            catch { }
+        }
+    }
+
+    // ---------------- Raf öğesi ----------------
+    public class ShelfItem
+    {
+        public string Path { get; }
+        public string Name { get; }
+        public ImageSource Icon { get; }
+
+        static readonly string[] ImgExt = { ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp" };
+
+        public ShelfItem(string path)
+        {
+            Path = path;
+            Name = System.IO.Path.GetFileName(path.TrimEnd('\\'));
+            if (string.IsNullOrEmpty(Name)) Name = path;
+            Icon = MakeIcon(path);
+        }
+
+        static ImageSource MakeIcon(string path)
+        {
+            if (ImgExt.Contains(System.IO.Path.GetExtension(path).ToLowerInvariant()))
+            {
+                try
+                {
+                    var b = new BitmapImage();
+                    b.BeginInit();
+                    b.UriSource = new Uri(path);
+                    b.DecodePixelWidth = 80; // küçük önizleme -> az RAM
+                    b.CacheOption = BitmapCacheOption.OnLoad;
+                    b.EndInit();
+                    b.Freeze();
+                    return b;
+                }
+                catch { }
+            }
+            return ShellIcon(path);
+        }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct SHFILEINFO
+        {
+            public IntPtr hIcon;
+            public int iIcon;
+            public uint dwAttributes;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string szDisplayName;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 80)] public string szTypeName;
+        }
+
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+        static extern IntPtr SHGetFileInfo(string path, uint attr, ref SHFILEINFO info, uint size, uint flags);
+        [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr h);
+
+        static ImageSource ShellIcon(string path)
+        {
+            try
+            {
+                var info = new SHFILEINFO();
+                SHGetFileInfo(path, 0, ref info, (uint)Marshal.SizeOf(info), 0x100 /*SHGFI_ICON | LARGE*/);
+                if (info.hIcon == IntPtr.Zero) return null;
+                var src = Imaging.CreateBitmapSourceFromHIcon(info.hIcon, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+                DestroyIcon(info.hIcon);
+                src.Freeze();
+                return src;
+            }
+            catch { return null; }
+        }
+    }
+
+    // ---------------- Medya (Windows'un kendi medya oturumları) ----------------
+    // Tüm işlemler UI thread'inde yapılır; WinRT event'leri Dispatcher'a aktarılır.
+    public class MediaService
+    {
+        readonly System.Windows.Threading.Dispatcher _ui;
+        GlobalSystemMediaTransportControlsSessionManager _mgr;
+        GlobalSystemMediaTransportControlsSession _s;
+        string _sid = "";
+
+        public event Action Changed;
+        public string Title = "", Artist = "", AppName = "";
+        public bool IsPlaying, HasSession;
+        public byte[] ArtBytes;
+
+        public MediaService(System.Windows.Threading.Dispatcher ui) { _ui = ui; }
+
+        void Ui(Action a) => _ui.BeginInvoke(a);
+
+        public async Task InitAsync()
+        {
+            _mgr = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
+            _mgr.SessionsChanged += (m, e) => Ui(Poll);
+            _mgr.CurrentSessionChanged += (m, e) => Ui(Poll);
+            Poll();
+        }
+
+        static bool Playing(GlobalSystemMediaTransportControlsSession s)
+        {
+            try { return s?.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing; }
+            catch { return false; }
+        }
+
+        /// <summary>Çalan oturumu seçer. Birden fazla uygulama varsa ÇALAN olan kazanır.</summary>
+        public void Poll()
+        {
+            if (_mgr == null) return;
+            try
+            {
+                var sessions = _mgr.GetSessions();
+                var best = sessions.FirstOrDefault(Playing)
+                           ?? (_s != null ? sessions.FirstOrDefault(x => x.SourceAppUserModelId == _sid) : null)
+                           ?? _mgr.GetCurrentSession()
+                           ?? sessions.FirstOrDefault();
+                var id = best?.SourceAppUserModelId ?? "";
+                if (id != _sid || (best == null) != (_s == null))
+                {
+                    Attach(best);
+                }
+                else
+                {
+                    var p = Playing(_s);
+                    if (p != IsPlaying) { IsPlaying = p; Changed?.Invoke(); }
+                }
+            }
+            catch { }
+        }
+
+        void Attach(GlobalSystemMediaTransportControlsSession s)
+        {
+            if (_s != null)
+            {
+                try { _s.MediaPropertiesChanged -= OnProps; _s.PlaybackInfoChanged -= OnPlayback; } catch { }
+            }
+            _s = s;
+            _sid = s?.SourceAppUserModelId ?? "";
+            if (_s != null)
+            {
+                _s.MediaPropertiesChanged += OnProps;
+                _s.PlaybackInfoChanged += OnPlayback;
+            }
+            _ = RefreshAsync();
+        }
+
+        void OnProps(GlobalSystemMediaTransportControlsSession s, MediaPropertiesChangedEventArgs e) => Ui(() => _ = RefreshAsync());
+        void OnPlayback(GlobalSystemMediaTransportControlsSession s, PlaybackInfoChangedEventArgs e) => Ui(Poll);
+
+        async Task RefreshAsync()
+        {
+            var s = _s;
+            HasSession = s != null;
+            if (s == null)
+            {
+                Title = Artist = AppName = ""; IsPlaying = false; ArtBytes = null;
+                Changed?.Invoke();
+                return;
+            }
+            try
+            {
+                var p = await s.TryGetMediaPropertiesAsync();
+                if (s != _s) return; // bu arada oturum değişti
+                Title = p?.Title ?? "";
+                Artist = p?.Artist ?? "";
+                AppName = CleanApp(s.SourceAppUserModelId);
+                IsPlaying = Playing(s);
+                ArtBytes = null;
+                if (p?.Thumbnail != null)
+                {
+                    using var ras = await p.Thumbnail.OpenReadAsync();
+                    using var st = ras.AsStreamForRead();
+                    using var ms = new MemoryStream();
+                    await st.CopyToAsync(ms);
+                    ArtBytes = ms.ToArray();
+                }
+            }
+            catch { }
+            Changed?.Invoke();
+        }
+
+        static string CleanApp(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return "";
+            var n = id.Split('!').Last();
+            if (n.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) n = n[..^4];
+            if (n.Contains('_') && n.Contains('.')) n = n.Split('_')[0].Split('.').Last(); // Store uygulamaları
+            return n;
+        }
+
+        public static ImageSource ToImage(byte[] bytes, int width)
+        {
+            if (bytes == null || bytes.Length == 0) return null;
+            try
+            {
+                var b = new BitmapImage();
+                b.BeginInit();
+                b.StreamSource = new MemoryStream(bytes);
+                b.DecodePixelWidth = width;
+                b.CacheOption = BitmapCacheOption.OnLoad;
+                b.EndInit();
+                b.Freeze();
+                return b;
+            }
+            catch { return null; }
+        }
+
+        // Bazı uygulamalar (ör. tarayıcıdaki videolar) "sonraki" komutunu desteklemiyor.
+        // O durumda klavyedeki medya tuşunu taklit ediyoruz.
+        async Task Do(Func<GlobalSystemMediaTransportControlsSession, Windows.Foundation.IAsyncOperation<bool>> f, byte fallbackKey)
+        {
+            bool ok = false;
+            try { if (_s != null) ok = await f(_s); } catch { }
+            if (!ok) VolKeys.Press(fallbackKey);
+            await Task.Delay(300);
+            Poll();
+        }
+
+        public Task PlayPause() => Do(x => x.TryTogglePlayPauseAsync(), 0xB3); // VK_MEDIA_PLAY_PAUSE
+        public Task Next() => Do(x => x.TrySkipNextAsync(), 0xB0);            // VK_MEDIA_NEXT_TRACK
+        public Task Prev() => Do(x => x.TrySkipPreviousAsync(), 0xB1);        // VK_MEDIA_PREV_TRACK
+    }
+}

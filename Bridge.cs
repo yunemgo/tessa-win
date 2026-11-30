@@ -1,0 +1,429 @@
+using System.IO;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.Json;
+
+namespace Tessa
+{
+    /// <summary>Tablete gönderilmeyi bekleyen dosya.</summary>
+    public class Offer
+    {
+        public string Id;
+        public string Name;
+        public string Mime;
+        public long Size;
+        public string Path;
+        public SharedDir S;
+    }
+
+    /// <summary>Aynı dosyayı alacak birden çok cihaz için ortak klasör; son cihaz alınca silinir.</summary>
+    public class SharedDir
+    {
+        public string Dir;
+        public int Refs;
+    }
+
+    /// <summary>
+    /// Tabletle doğrudan konuşan küçük sunucu (ek paket yok).
+    ///  - UDP 53331: tablet "TESSA?" diye bağırır, PC yanıt verir (otomatik bulma)
+    ///  - TCP 53330: HTTP. /pair, /poll (uzun bekleme), /file/{id}, /ack/{id}, /upload
+    /// Tablet PC'ye bağlanır ve bağlantıyı açık tutar; PC bir dosya gönderince poll hemen döner.
+    /// </summary>
+    public class BridgeServer
+    {
+        public const int HttpPort = 53330, UdpPort = 53331;
+
+        readonly Settings _s;
+        TcpListener _tcp;
+        UdpClient _udp;
+        class Dev
+        {
+            public string Token, Name;
+            public List<Offer> Queue = new List<Offer>();
+            public List<TaskCompletionSource<bool>> Waiters = new List<TaskCompletionSource<bool>>();
+            public long LastPoll;
+        }
+        readonly Dictionary<string, Dev> _devs = new Dictionary<string, Dev>();
+        readonly object _lock = new object();
+        int _fails;
+
+        public string PairCode { get; private set; } = "";
+        public string InboxDir => _s.InboxPath;
+        public string OutboxDir => System.IO.Path.Combine(Settings.Dir, "outbox");
+
+        public event Action<string> Received;   // tabletten dosya geldi (herhangi bir thread)
+        public event Action Paired;             // eşleşme tamamlandı (herhangi bir thread)
+
+        public BridgeServer(Settings s)
+        {
+            _s = s;
+            foreach (var d in _s.Devices) _devs[d.Token] = new Dev { Token = d.Token, Name = d.Name };
+        }
+
+        public bool IsPaired { get { lock (_lock) return _devs.Count > 0; } }
+        static bool Fresh(Dev d) => (DateTime.UtcNow.Ticks - Interlocked.Read(ref d.LastPoll)) < TimeSpan.FromSeconds(45).Ticks;
+        public bool Online { get { lock (_lock) return _devs.Values.Any(Fresh); } }
+        /// <summary>Şu an bağlı cihazların adları (virgülle).</summary>
+        public string OnlineNames { get { lock (_lock) return string.Join(", ", _devs.Values.Where(Fresh).Select(d => d.Name)); } }
+        public string AllNames { get { lock (_lock) return string.Join(", ", _devs.Values.Select(d => d.Name)); } }
+        public int Pending { get { lock (_lock) return _devs.Values.Sum(d => d.Queue.Count); } }
+
+        void NewCode() { PairCode = Random.Shared.Next(100000, 1000000).ToString(); _fails = 0; }
+
+        public void Unpair()
+        {
+            lock (_lock) { _devs.Clear(); _s.Devices.Clear(); }
+            _s.Save();
+            NewCode();
+        }
+
+        /// <summary>Başarılıysa null, değilse hata metni döner.</summary>
+        public string Start()
+        {
+            NewCode();
+            try
+            {
+                Directory.CreateDirectory(InboxDir);
+                if (Directory.Exists(OutboxDir)) Directory.Delete(OutboxDir, true);
+                Directory.CreateDirectory(OutboxDir);
+            }
+            catch { }
+
+            try
+            {
+                _tcp = new TcpListener(IPAddress.Any, HttpPort);
+                _tcp.Start();
+                _ = Task.Run(AcceptLoop);
+            }
+            catch (Exception ex) { return "Sunucu açılamadı: " + ex.Message; }
+
+            try
+            {
+                _udp = new UdpClient(UdpPort) { EnableBroadcast = true };
+                _ = Task.Run(UdpLoop);
+            }
+            catch { /* keşif çalışmazsa tablet IP'yi elle girebilir */ }
+            return null;
+        }
+
+        // ---------- Kuyruk (PC -> tablet) ----------
+        static readonly Dictionary<string, string> Mimes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            [".png"] = "image/png", [".jpg"] = "image/jpeg", [".jpeg"] = "image/jpeg", [".gif"] = "image/gif",
+            [".webp"] = "image/webp", [".bmp"] = "image/bmp", [".heic"] = "image/heic",
+            [".mp4"] = "video/mp4", [".mkv"] = "video/x-matroska", [".mov"] = "video/quicktime",
+            [".pdf"] = "application/pdf", [".txt"] = "text/plain", [".zip"] = "application/zip",
+            [".docx"] = "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            [".pptx"] = "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            [".xlsx"] = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        };
+
+        static string MimeOf(string name) =>
+            Mimes.TryGetValue(System.IO.Path.GetExtension(name), out var m) ? m : "application/octet-stream";
+
+        /// <summary>Dosyayı kopyalayıp eşleşmiş tüm cihazların kuyruğuna koyar (ağır olabilir: arka planda çağır).</summary>
+        public void Enqueue(string src) => Publish(System.IO.Path.GetFileName(src), dest => File.Copy(src, dest));
+
+        public void EnqueueBytes(string name, byte[] data) => Publish(name, dest => File.WriteAllBytes(dest, data));
+
+        void Publish(string name, Action<string> write)
+        {
+            foreach (var c in System.IO.Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
+            List<Dev> targets;
+            lock (_lock) targets = _devs.Values.ToList();
+            if (targets.Count == 0) return;
+
+            var dir = System.IO.Path.Combine(OutboxDir, Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            var path = System.IO.Path.Combine(dir, name);
+            write(path);
+            long size = new FileInfo(path).Length;
+            var sh = new SharedDir { Dir = dir, Refs = targets.Count };
+            lock (_lock)
+            {
+                foreach (var d in targets)
+                {
+                    d.Queue.Add(new Offer { Id = Guid.NewGuid().ToString("N"), Name = name, Mime = MimeOf(name), Size = size, Path = path, S = sh });
+                    foreach (var w in d.Waiters) w.TrySetResult(true);
+                }
+            }
+        }
+
+        // ---------- UDP keşif ----------
+        async Task UdpLoop()
+        {
+            while (true)
+            {
+                try
+                {
+                    var r = await _udp.ReceiveAsync();
+                    if (!Encoding.UTF8.GetString(r.Buffer).StartsWith("TESSA?")) continue;
+                    var reply = Encoding.UTF8.GetBytes($"TESSA|{Environment.MachineName}|{HttpPort}");
+                    await _udp.SendAsync(reply, reply.Length, r.RemoteEndPoint);
+                }
+                catch (ObjectDisposedException) { return; }
+                catch (SocketException) { /* Windows'un ICMP kaynaklı geçici hataları */ }
+                catch { }
+            }
+        }
+
+        // ---------- HTTP ----------
+        async Task AcceptLoop()
+        {
+            while (true)
+            {
+                TcpClient c;
+                try { c = await _tcp.AcceptTcpClientAsync(); }
+                catch { return; }
+                _ = Task.Run(() => Handle(c));
+            }
+        }
+
+        static async Task<string> ReadLine(Stream s)
+        {
+            var sb = new StringBuilder();
+            var one = new byte[1];
+            while (true)
+            {
+                int n = await s.ReadAsync(one, 0, 1);
+                if (n == 0) return sb.Length == 0 ? null : sb.ToString();
+                if (one[0] == (byte)'\n') break;
+                if (one[0] != (byte)'\r') sb.Append((char)one[0]);
+                if (sb.Length > 16384) throw new IOException("başlık çok uzun");
+            }
+            return sb.ToString();
+        }
+
+        static async Task WriteHead(Stream s, int code, string status, string ctype, long len)
+        {
+            var h = $"HTTP/1.1 {code} {status}\r\nContent-Type: {ctype}\r\nContent-Length: {len}\r\nConnection: close\r\n\r\n";
+            var b = Encoding.ASCII.GetBytes(h);
+            await s.WriteAsync(b, 0, b.Length);
+        }
+
+        static async Task Reply(Stream s, int code, string status, string text, string ctype = "text/plain; charset=utf-8")
+        {
+            var body = Encoding.UTF8.GetBytes(text ?? "");
+            await WriteHead(s, code, status, ctype, body.Length);
+            await s.WriteAsync(body, 0, body.Length);
+            await s.FlushAsync();
+        }
+
+        static string Q(string query, string key)
+        {
+            foreach (var part in query.Split('&', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var i = part.IndexOf('=');
+                if (i < 0) continue;
+                if (part.Substring(0, i) == key) return Uri.UnescapeDataString(part.Substring(i + 1));
+            }
+            return "";
+        }
+
+        async Task Handle(TcpClient c)
+        {
+            using (c)
+            {
+                try
+                {
+                    c.NoDelay = true;
+                    using var ns = c.GetStream();
+                    var br = new BufferedStream(ns, 64 * 1024);
+
+                    var first = await ReadLine(br);
+                    if (string.IsNullOrEmpty(first)) return;
+                    var parts = first.Split(' ');
+                    if (parts.Length < 2) return;
+                    var method = parts[0];
+                    var target = parts[1];
+
+                    var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    while (true)
+                    {
+                        var line = await ReadLine(br);
+                        if (string.IsNullOrEmpty(line)) break;
+                        var i = line.IndexOf(':');
+                        if (i > 0) headers[line.Substring(0, i).Trim()] = line.Substring(i + 1).Trim();
+                    }
+
+                    var qi = target.IndexOf('?');
+                    var path = qi < 0 ? target : target.Substring(0, qi);
+                    var query = qi < 0 ? "" : target.Substring(qi + 1);
+
+                    if (path == "/ping") { await Reply(ns, 200, "OK", "tessa"); return; }
+
+                    if (path == "/pair" && method == "POST")
+                    {
+                        if (Q(query, "code") == PairCode && PairCode.Length > 0)
+                        {
+                            var token = Guid.NewGuid().ToString("N");
+                            var nm = Q(query, "name");
+                            if (string.IsNullOrWhiteSpace(nm)) nm = "Cihaz";
+                            lock (_lock)
+                            {
+                                foreach (var old in _s.Devices.Where(x => x.Name == nm).ToList())
+                                {
+                                    _s.Devices.Remove(old);
+                                    _devs.Remove(old.Token);
+                                }
+                                _s.Devices.Add(new PairedDevice { Token = token, Name = nm });
+                                _devs[token] = new Dev { Token = token, Name = nm };
+                            }
+                            _s.Save();
+                            NewCode();
+                            var json = JsonSerializer.Serialize(new { token, pc = Environment.MachineName });
+                            await Reply(ns, 200, "OK", json, "application/json");
+                            Paired?.Invoke();
+                        }
+                        else
+                        {
+                            if (++_fails >= 5) NewCode(); // kaba kuvvete karşı kodu yenile
+                            await Reply(ns, 403, "Forbidden", "kod yanlış");
+                        }
+                        return;
+                    }
+
+                    // buradan sonrası eşleşmiş tablet ister
+                    headers.TryGetValue("X-Token", out var tok);
+                    Dev dev = null;
+                    if (!string.IsNullOrEmpty(tok)) lock (_lock) _devs.TryGetValue(tok, out dev);
+                    if (dev == null)
+                    {
+                        await Reply(ns, 401, "Unauthorized", "eşleşme yok");
+                        return;
+                    }
+
+                    if (path == "/poll" && method == "GET")
+                    {
+                        Interlocked.Exchange(ref dev.LastPoll, DateTime.UtcNow.Ticks);
+                        Offer[] snap;
+                        TaskCompletionSource<bool> tcs = null;
+                        lock (_lock)
+                        {
+                            snap = dev.Queue.ToArray();
+                            if (snap.Length == 0)
+                            {
+                                tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                                dev.Waiters.Add(tcs);
+                            }
+                        }
+                        if (tcs != null)
+                        {
+                            await Task.WhenAny(tcs.Task, Task.Delay(25000));
+                            lock (_lock) { dev.Waiters.Remove(tcs); snap = dev.Queue.ToArray(); }
+                        }
+                        Interlocked.Exchange(ref dev.LastPoll, DateTime.UtcNow.Ticks);
+                        var items = snap.Select(o => new { id = o.Id, name = o.Name, mime = o.Mime, size = o.Size }).ToArray();
+                        await Reply(ns, 200, "OK", JsonSerializer.Serialize(new { items }), "application/json");
+                        return;
+                    }
+
+                    if (path.StartsWith("/file/") && method == "GET")
+                    {
+                        var id = path.Substring(6);
+                        Offer o;
+                        lock (_lock) o = dev.Queue.FirstOrDefault(x => x.Id == id);
+                        if (o == null || !File.Exists(o.Path)) { await Reply(ns, 404, "Not Found", "yok"); return; }
+                        using var fs = new FileStream(o.Path, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, true);
+                        await WriteHead(ns, 200, "OK", "application/octet-stream", fs.Length);
+                        await fs.CopyToAsync(ns, 65536);
+                        await ns.FlushAsync();
+                        return;
+                    }
+
+                    if (path.StartsWith("/ack/") && method == "POST")
+                    {
+                        var id = path.Substring(5);
+                        Offer o;
+                        lock (_lock)
+                        {
+                            o = dev.Queue.FirstOrDefault(x => x.Id == id);
+                            if (o != null) dev.Queue.Remove(o);
+                        }
+                        if (o != null && Interlocked.Decrement(ref o.S.Refs) <= 0)
+                        {
+                            try { Directory.Delete(o.S.Dir, true); } catch { }
+                        }
+                        await Reply(ns, 200, "OK", "tamam");
+                        return;
+                    }
+
+                    if (path == "/upload" && method == "POST")
+                    {
+                        if (!headers.TryGetValue("Content-Length", out var cl) || !long.TryParse(cl, out var len))
+                        {
+                            await Reply(ns, 411, "Length Required", "uzunluk gerekli");
+                            return;
+                        }
+                        var name = Q(query, "name");
+                        if (string.IsNullOrWhiteSpace(name)) name = "dosya_" + DateTime.Now.ToString("yyyyMMdd_HHmmss");
+                        Directory.CreateDirectory(InboxDir);
+                        var dest = UniquePath(InboxDir, name);
+                        var tmp = dest + ".part";
+                        try
+                        {
+                            using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 65536, true))
+                            {
+                                var buf = new byte[65536];
+                                long left = len;
+                                while (left > 0)
+                                {
+                                    int n = await br.ReadAsync(buf, 0, (int)Math.Min(buf.Length, left));
+                                    if (n <= 0) throw new IOException("bağlantı kesildi");
+                                    await fs.WriteAsync(buf, 0, n);
+                                    left -= n;
+                                }
+                            }
+                            File.Move(tmp, dest);
+                        }
+                        catch
+                        {
+                            try { File.Delete(tmp); } catch { }
+                            throw;
+                        }
+                        await Reply(ns, 200, "OK", "tamam");
+                        Received?.Invoke(dest);
+                        return;
+                    }
+
+                    await Reply(ns, 404, "Not Found", "yok");
+                }
+                catch { /* bağlantı koptu vb.: sessizce geç */ }
+            }
+        }
+
+        public static string UniquePath(string dir, string name)
+        {
+            foreach (var c in System.IO.Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
+            var p = System.IO.Path.Combine(dir, name);
+            if (!File.Exists(p)) return p;
+            var stem = System.IO.Path.GetFileNameWithoutExtension(name);
+            var ext = System.IO.Path.GetExtension(name);
+            for (int i = 2; ; i++)
+            {
+                p = System.IO.Path.Combine(dir, $"{stem} ({i}){ext}");
+                if (!File.Exists(p)) return p;
+            }
+        }
+
+        /// <summary>Ekranda gösterilecek yerel IPv4 adresleri (elle bağlanmak gerekirse).</summary>
+        public static string LocalIps()
+        {
+            try
+            {
+                var list = new List<string>();
+                foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (ni.OperationalStatus != OperationalStatus.Up) continue;
+                    if (ni.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
+                    foreach (var ua in ni.GetIPProperties().UnicastAddresses)
+                        if (ua.Address.AddressFamily == AddressFamily.InterNetwork) list.Add(ua.Address.ToString());
+                }
+                return string.Join(", ", list.Take(2));
+            }
+            catch { return ""; }
+        }
+    }
+}
