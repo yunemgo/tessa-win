@@ -1,0 +1,21 @@
+name: Win derle
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch: {}
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - run: dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:Version=1.0.${{ github.run_number }} -o publish
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ github.run_number }}
+          name: Tessa Win ${{ github.run_number }}
+          files: publish/Tessa-Win.exe
