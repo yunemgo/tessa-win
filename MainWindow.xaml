@@ -438,7 +438,7 @@
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition/>
                                 <ColumnDefinition Width="10"/>
-                                <ColumnDefinition Width="170"/>
+                                <ColumnDefinition Width="190"/>
                             </Grid.ColumnDefinitions>
                             <Border Style="{StaticResource Card}" Padding="8">
                                 <Grid>
@@ -448,8 +448,11 @@
                                     <ListBox x:Name="ShelfList" Background="Transparent" BorderThickness="0"
                                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                              ScrollViewer.VerticalScrollBarVisibility="Hidden"
+                                             SelectionMode="Extended"
                                              MouseDoubleClick="Shelf_DoubleClick"
                                              PreviewMouseLeftButtonDown="Shelf_PreviewDown"
+                                             PreviewMouseLeftButtonUp="Shelf_PreviewUp"
+                                             PreviewMouseRightButtonDown="Shelf_PreviewRightDown"
                                              PreviewMouseMove="Shelf_PreviewMove">
                                         <ListBox.ItemsPanel>
                                             <ItemsPanelTemplate>
@@ -487,12 +490,12 @@
                                             </DataTemplate>
                                         </ListBox.ItemTemplate>
                                         <ListBox.ContextMenu>
-                                            <ContextMenu x:Name="ShelfMenu">
+                                            <ContextMenu x:Name="ShelfMenu" Opened="ShelfMenu_Opened">
                                                 <MenuItem Header="Aç" Click="Shelf_Open"/>
-                                                <MenuItem Header="Tablete gönder" Click="Shelf_SendTablet"/>
+                                                <MenuItem x:Name="SendMenu" Header="Gönder"/>
                                                 <MenuItem Header="Dosya konumunu göster" Click="Shelf_ShowInFolder"/>
                                                 <Separator/>
-                                                <MenuItem Header="Raftan kaldır" Click="Shelf_Remove"/>
+                                                <MenuItem Header="Raftan kaldır (Delete)" Click="Shelf_Remove"/>
                                                 <MenuItem Header="Rafı temizle" Click="Shelf_Clear"/>
                                             </ContextMenu>
                                         </ListBox.ContextMenu>
@@ -500,26 +503,23 @@
                                 </Grid>
                             </Border>
 
-                            <Border x:Name="TabletDrop" Grid.Column="2" CornerRadius="20"
-                                    BorderBrush="{DynamicResource AccentStrong}" BorderThickness="1.5" Background="{DynamicResource AccentSoft}"
-                                    AllowDrop="True" DragEnter="Tablet_DragEnter" DragOver="Island_DragOver"
-                                    DragLeave="Tablet_DragLeave" Drop="Tablet_Drop">
-                                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="10">
-                                    <TextBlock Text="&#xE70A;" FontFamily="{StaticResource Icons}" FontSize="28"
-                                               Foreground="{DynamicResource Accent}" HorizontalAlignment="Center"/>
-                                    <TextBlock Text="Tablete gönder" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,8,0,0"/>
-                                    <TextBlock x:Name="TabletStatus" Text="Dosyayı buraya bırak" FontSize="10" Foreground="{DynamicResource SubFg}"
-                                               TextWrapping="Wrap" TextAlignment="Center" Margin="0,4,0,10" MaxHeight="40"/>
-                                    <Button Style="{StaticResource AccentBtn}" Click="Screenshot_Click" HorizontalAlignment="Center" Margin="0"
-                                            ToolTip="Ekran görüntüsü al, doğrudan tablete gitsin (Ctrl+Alt+S). Panodakini göndermek: Ctrl+V (panel) / Ctrl+Alt+V">
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="&#xE924;" FontFamily="{StaticResource Icons}" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                            <TextBlock Text="SS gönder"/>
-                                        </StackPanel>
-                                    </Button>
-                                    <TextBlock Text="Ctrl+Alt+S  ·  Ctrl+V" FontSize="10" Foreground="{DynamicResource SubFg}" HorizontalAlignment="Center" Margin="0,4,0,0"/>
-                                </StackPanel>
-                            </Border>
+                            <Grid Grid.Column="2">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="*"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <ScrollViewer VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
+                                    <Grid>
+                                        <StackPanel x:Name="DevicePanel"/>
+                                        <TextBlock x:Name="NoDeviceHint" Foreground="{DynamicResource SubFg}" FontSize="12"
+                                                   TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" Margin="8"
+                                                   Text="Eşleşmiş cihaz yok&#x0a;Ayarlar'daki kodu telefona veya tablete gir"/>
+                                    </Grid>
+                                </ScrollViewer>
+                                <TextBlock x:Name="TabletStatus" Grid.Row="1" Text="Ctrl+Alt+S · Ctrl+V" FontSize="10"
+                                           Foreground="{DynamicResource SubFg}" TextWrapping="Wrap" TextAlignment="Center"
+                                           Margin="0,4,0,0" MaxHeight="28"/>
+                            </Grid>
                         </Grid>
 
                         <!-- ===================== ZAMANLAYICI ===================== -->
@@ -646,9 +646,6 @@
                                               Margin="0,8,0,0" Click="Startup_Click"/>
                                     <TextBlock Text="Tablet" Style="{StaticResource Label}" Margin="0,12,0,0"/>
                                     <TextBlock x:Name="SyncStatus" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,4" MaxHeight="64"/>
-                                    <CheckBox x:Name="AutoClipCheck" Content="Kopyalanan görüntüyü otomatik gönder" Style="{StaticResource Toggle}"
-                                              Margin="0,0,0,6" Click="AutoClip_Click"
-                                              ToolTip="Win+Shift+S ile aldığın ekran görüntüsü kendiliğinden tablete gider"/>
                                     <WrapPanel>
                                         <Button Style="{StaticResource AccentBtn}" Content="Alınanlar" Click="Sync_OpenRoot" Margin="0,0,4,4"/>
                                         <Button Style="{StaticResource PillBtn}" Content="Klasör seç" Click="Inbox_Choose" Margin="0,0,4,4"

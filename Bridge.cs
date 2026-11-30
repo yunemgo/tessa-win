@@ -70,6 +70,58 @@ namespace Tessa
         public string AllNames { get { lock (_lock) return string.Join(", ", _devs.Values.Select(d => d.Name)); } }
         public int Pending { get { lock (_lock) return _devs.Values.Sum(d => d.Queue.Count); } }
 
+        public class DeviceInfo
+        {
+            public string Token, Name;
+            public bool Online, AutoSend;
+            public int Pending;
+        }
+
+        /// <summary>Eşleşmiş cihazların anlık durumu (eşleşme sırasıyla).</summary>
+        public List<DeviceInfo> Snapshot()
+        {
+            lock (_lock)
+            {
+                var list = new List<DeviceInfo>();
+                foreach (var pd in _s.Devices)
+                {
+                    _devs.TryGetValue(pd.Token, out var d);
+                    list.Add(new DeviceInfo
+                    {
+                        Token = pd.Token,
+                        Name = pd.Name,
+                        AutoSend = pd.AutoSend,
+                        Online = d != null && Fresh(d),
+                        Pending = d?.Queue.Count ?? 0,
+                    });
+                }
+                return list;
+            }
+        }
+
+        public void SetAuto(string token, bool on)
+        {
+            lock (_lock)
+            {
+                var pd = _s.Devices.FirstOrDefault(x => x.Token == token);
+                if (pd != null) pd.AutoSend = on;
+            }
+            _s.Save();
+        }
+
+        public void Rename(string token, string name)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return;
+            name = name.Trim();
+            lock (_lock)
+            {
+                var pd = _s.Devices.FirstOrDefault(x => x.Token == token);
+                if (pd != null) pd.Name = name;
+                if (_devs.TryGetValue(token, out var d)) d.Name = name;
+            }
+            _s.Save();
+        }
+
         void NewCode() { PairCode = Random.Shared.Next(100000, 1000000).ToString(); _fails = 0; }
 
         public void Unpair()
@@ -124,15 +176,20 @@ namespace Tessa
             Mimes.TryGetValue(System.IO.Path.GetExtension(name), out var m) ? m : "application/octet-stream";
 
         /// <summary>Dosyayı kopyalayıp eşleşmiş tüm cihazların kuyruğuna koyar (ağır olabilir: arka planda çağır).</summary>
-        public void Enqueue(string src) => Publish(System.IO.Path.GetFileName(src), dest => File.Copy(src, dest));
+        public void Enqueue(string src, IEnumerable<string> tokens = null) => Publish(System.IO.Path.GetFileName(src), dest => File.Copy(src, dest), tokens);
 
-        public void EnqueueBytes(string name, byte[] data) => Publish(name, dest => File.WriteAllBytes(dest, data));
+        public void EnqueueBytes(string name, byte[] data, IEnumerable<string> tokens = null) => Publish(name, dest => File.WriteAllBytes(dest, data), tokens);
 
-        void Publish(string name, Action<string> write)
+        void Publish(string name, Action<string> write, IEnumerable<string> tokens)
         {
             foreach (var c in System.IO.Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
             List<Dev> targets;
-            lock (_lock) targets = _devs.Values.ToList();
+            lock (_lock)
+            {
+                // tokens null ise eşleşmiş tüm cihazlar, değilse yalnızca seçilenler
+                var only = tokens == null ? null : new HashSet<string>(tokens);
+                targets = _devs.Values.Where(d => only == null || only.Contains(d.Token)).ToList();
+            }
             if (targets.Count == 0) return;
 
             var dir = System.IO.Path.Combine(OutboxDir, Guid.NewGuid().ToString("N"));
@@ -263,12 +320,14 @@ namespace Tessa
                             if (string.IsNullOrWhiteSpace(nm)) nm = "Cihaz";
                             lock (_lock)
                             {
+                                bool keepAuto = false;
                                 foreach (var old in _s.Devices.Where(x => x.Name == nm).ToList())
                                 {
+                                    keepAuto = old.AutoSend;
                                     _s.Devices.Remove(old);
                                     _devs.Remove(old.Token);
                                 }
-                                _s.Devices.Add(new PairedDevice { Token = token, Name = nm });
+                                _s.Devices.Add(new PairedDevice { Token = token, Name = nm, AutoSend = keepAuto });
                                 _devs[token] = new Dev { Token = token, Name = nm };
                             }
                             _s.Save();

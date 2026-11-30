@@ -52,6 +52,11 @@ namespace Tessa
         DateTime _lastCalSync = DateTime.MinValue;
         DateTime _lastUpdCheck = DateTime.MinValue;
         Updater.Info _upd;
+        readonly Stack<List<(int Idx, string Path)>> _undo = new Stack<List<(int Idx, string Path)>>();
+        class DevCard { public string Token; public TextBlock StatusTb; public CheckBox Auto; }
+        readonly List<DevCard> _cards = new List<DevCard>();
+        string _cardsKey = "";
+        bool _keepSel;
         readonly Border[] _calCells = new Border[42];
         readonly TextBlock[] _calNums = new TextBlock[42];
         readonly System.Windows.Shapes.Ellipse[] _calDots = new System.Windows.Shapes.Ellipse[42];
@@ -408,6 +413,37 @@ namespace Tessa
             if (Selected != null) OpenPath(Selected.Path);
         }
 
+        void ShelfMenu_Opened(object sender, RoutedEventArgs e)
+        {
+            SendMenu.Items.Clear();
+            var devs = _bridge.Snapshot();
+            if (devs.Count == 0)
+            {
+                SendMenu.Items.Add(new MenuItem { Header = "Eşleşmiş cihaz yok", IsEnabled = false });
+                return;
+            }
+            foreach (var d in devs)
+            {
+                var mi = new MenuItem { Header = d.Name + (d.Online ? "" : " (çevrimdışı)"), Tag = d.Token };
+                mi.Click += ShelfSendTo;
+                SendMenu.Items.Add(mi);
+            }
+            if (devs.Count > 1)
+            {
+                var all = new MenuItem { Header = "Tümüne", Tag = "*" };
+                all.Click += ShelfSendTo;
+                SendMenu.Items.Add(all);
+            }
+        }
+
+        async void ShelfSendTo(object sender, RoutedEventArgs e)
+        {
+            var tag = (sender as MenuItem)?.Tag as string;
+            var paths = SelectedItems.Select(x => x.Path).ToList();
+            if (tag == null || paths.Count == 0) return;
+            await SendToTablet(paths, tag == "*" ? null : new[] { tag });
+        }
+
         void Shelf_Open(object s, RoutedEventArgs e) { if (Selected != null) OpenPath(Selected.Path); }
 
         void Shelf_ShowInFolder(object s, RoutedEventArgs e)
@@ -416,24 +452,45 @@ namespace Tessa
             Process.Start("explorer.exe", $"/select,\"{Selected.Path}\"");
         }
 
-        void Shelf_Remove(object s, RoutedEventArgs e)
+        List<ShelfItem> SelectedItems => ShelfList.SelectedItems.Cast<ShelfItem>().ToList();
+
+        /// <summary>Seçili öğeleri raftan kaldırır (dosyalar diskten silinmez). Ctrl+Z ile geri alınır.</summary>
+        void RemoveSelected()
         {
-            if (Selected == null) return;
-            _shelf.Remove(Selected);
+            var sel = SelectedItems;
+            if (sel.Count == 0) return;
+            var rec = sel.Select(x => (_shelf.IndexOf(x), x.Path)).OrderBy(t => t.Item1).ToList();
+            foreach (var x in sel) _shelf.Remove(x);
+            _undo.Push(rec);
             SaveShelf();
+            Flash($"{sel.Count} öğe raftan kaldırıldı (Ctrl+Z: geri al)", 3);
         }
+
+        void UndoRemove()
+        {
+            if (_undo.Count == 0) { Flash("Geri alınacak bir şey yok", 2); return; }
+            var rec = _undo.Pop();
+            ShelfList.SelectedItems.Clear();
+            int n = 0;
+            foreach (var (idx, path) in rec)
+            {
+                if (!File.Exists(path) && !Directory.Exists(path)) continue; // dosya bu arada silinmiş
+                if (_shelf.Any(x => string.Equals(x.Path, path, StringComparison.OrdinalIgnoreCase))) continue;
+                var it = new ShelfItem(path);
+                _shelf.Insert(Math.Min(idx, _shelf.Count), it);
+                ShelfList.SelectedItems.Add(it);
+                n++;
+            }
+            SaveShelf();
+            Flash($"{n} öğe geri geldi", 2);
+        }
+
+        void Shelf_Remove(object s, RoutedEventArgs e) => RemoveSelected();
 
         void Shelf_Clear(object s, RoutedEventArgs e)
         {
-            _shelf.Clear();
-            SaveShelf();
-        }
-
-        async void Shelf_SendTablet(object s, RoutedEventArgs e)
-        {
-            if (Selected == null) return;
-            TabShelf.IsChecked = true;
-            await SendToTablet(new[] { Selected.Path });
+            ShelfList.SelectAll();
+            RemoveSelected();
         }
 
         // Raftan dışarı sürükleme (masaüstüne, Discord'a, tarayıcıya...)
@@ -441,6 +498,32 @@ namespace Tessa
         {
             _dragStart = e.GetPosition(null);
             _dragItem = (e.OriginalSource as FrameworkElement)?.DataContext as ShelfItem;
+            _keepSel = false;
+            // Birden çok öğe seçiliyken seçili birine basınca seçim bozulmasın (hepsini birlikte sürükle)
+            if (_dragItem != null && ShelfList.SelectedItems.Count > 1 && ShelfList.SelectedItems.Contains(_dragItem)
+                && (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Shift)) == 0)
+            {
+                _keepSel = true;
+                e.Handled = true;
+            }
+        }
+
+        void Shelf_PreviewUp(object sender, MouseButtonEventArgs e)
+        {
+            // Sürükleme olmadan bırakıldıysa seçimi tek öğeye indir
+            if (_keepSel && _dragItem != null)
+            {
+                var it = _dragItem;
+                ShelfList.SelectedItems.Clear();
+                ShelfList.SelectedItems.Add(it);
+            }
+            _keepSel = false;
+        }
+
+        void Shelf_PreviewRightDown(object sender, MouseButtonEventArgs e)
+        {
+            var it = (e.OriginalSource as FrameworkElement)?.DataContext as ShelfItem;
+            if (it != null && ShelfList.SelectedItems.Count > 1 && ShelfList.SelectedItems.Contains(it)) e.Handled = true;
         }
 
         void Shelf_PreviewMove(object sender, MouseEventArgs e)
@@ -453,12 +536,16 @@ namespace Tessa
             _draggingOut = true;
             try
             {
-                var data = new DataObject(DataFormats.FileDrop, new[] { _dragItem.Path });
+                var paths = ShelfList.SelectedItems.Contains(_dragItem)
+                    ? ShelfList.SelectedItems.Cast<ShelfItem>().Select(x => x.Path).ToArray()
+                    : new[] { _dragItem.Path };
+                var data = new DataObject(DataFormats.FileDrop, paths);
                 DragDrop.DoDragDrop(ShelfList, data, DragDropEffects.Copy);
             }
             finally
             {
                 _draggingOut = false;
+                _keepSel = false;
                 _dragItem = null;
                 _collapse.Start();
             }
@@ -472,38 +559,28 @@ namespace Tessa
             OnTick();
         }
 
-        void Tablet_DragEnter(object sender, DragEventArgs e) => TabletDrop.SetResourceReference(Border.BackgroundProperty, "AccentStrong");
-        void Tablet_DragLeave(object sender, DragEventArgs e) => TabletDrop.SetResourceReference(Border.BackgroundProperty, "AccentSoft");
-
-        async void Tablet_Drop(object sender, DragEventArgs e)
-        {
-            e.Handled = true; // rafa eklenmesin
-            _dragOver = false;
-            Tablet_DragLeave(sender, e);
-            if (e.Data.GetData(DataFormats.FileDrop) is string[] files)
-                await SendToTablet(files);
-        }
 
         void SetupBridge()
         {
             _bridge.Received += path => Dispatcher.BeginInvoke(new Action(() => OnReceivedFromTablet(path)));
             _bridge.Paired += () => Dispatcher.BeginInvoke(new Action(() =>
             {
+                _cardsKey = "";
                 RefreshBridgeUi();
-                TabletStatus.Text = "Tablet eşleşti";
-                Flash("Tablet eşleşti", 5);
+                TabletStatus.Text = "Yeni cihaz eşleşti";
+                Flash("Yeni cihaz eşleşti", 5);
             }));
             var err = _bridge.Start();
             RefreshBridgeUi();
             if (err != null) SyncStatus.Text = err;
-            else if (!_bridge.IsPaired) TabletStatus.Text = "Önce tableti eşleştir (Ayarlar)";
 
             _clipDebounce.Tick += (s, e) => { _clipDebounce.Stop(); AutoSendClipboard(); };
         }
 
         void RefreshBridgeUi()
         {
-            bool paired = _bridge.IsPaired;
+            var snap = _bridge.Snapshot();
+            bool paired = snap.Count > 0;
             string st;
             if (!paired)
                 st = "Eşleşme kodu: " + _bridge.PairCode + "\nPC: " + BridgeServer.LocalIps();
@@ -514,6 +591,143 @@ namespace Tessa
             if (paired && _bridge.Pending > 0) st += $"\n{_bridge.Pending} dosya sırada";
             if (paired) st += "\nYeni cihaz kodu: " + _bridge.PairCode;
             if (SyncStatus.Text != st) SyncStatus.Text = st;
+
+            // Raf sekmesindeki cihaz kartları
+            var key = string.Join("|", snap.Select(d => d.Token + ":" + d.Name));
+            if (key != _cardsKey) { _cardsKey = key; RebuildDeviceCards(snap); }
+            foreach (var c in _cards)
+            {
+                var d = snap.FirstOrDefault(x => x.Token == c.Token);
+                if (d == null) continue;
+                var s2 = d.Online ? "Bağlı" : "Bekleniyor";
+                if (d.Pending > 0) s2 += $" · {d.Pending} sırada";
+                if (c.StatusTb.Text != s2) c.StatusTb.Text = s2;
+                if (c.Auto.IsChecked != d.AutoSend) c.Auto.IsChecked = d.AutoSend;
+            }
+        }
+
+        void RebuildDeviceCards(List<BridgeServer.DeviceInfo> list)
+        {
+            DevicePanel.Children.Clear();
+            _cards.Clear();
+            NoDeviceHint.Visibility = list.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            var icons = (FontFamily)FindResource("Icons");
+
+            foreach (var d in list)
+            {
+                var tok = d.Token;
+                var root = new Border
+                {
+                    CornerRadius = new CornerRadius(16),
+                    BorderThickness = new Thickness(1.5),
+                    Padding = new Thickness(10, 8, 10, 8),
+                    Margin = new Thickness(0, 0, 0, 8),
+                    AllowDrop = true,
+                };
+                root.SetResourceReference(Border.BackgroundProperty, "AccentSoft");
+                root.SetResourceReference(Border.BorderBrushProperty, "AccentStrong");
+                root.DragEnter += (s, e) => root.SetResourceReference(Border.BackgroundProperty, "AccentStrong");
+                root.DragLeave += (s, e) => root.SetResourceReference(Border.BackgroundProperty, "AccentSoft");
+                root.DragOver += Island_DragOver;
+                root.Drop += async (s, e) =>
+                {
+                    e.Handled = true; // rafa eklenmesin
+                    _dragOver = false;
+                    root.SetResourceReference(Border.BackgroundProperty, "AccentSoft");
+                    if (e.Data.GetData(DataFormats.FileDrop) is string[] files)
+                        await SendToTablet(files, new[] { tok });
+                };
+
+                var sp = new StackPanel();
+
+                var head = new DockPanel();
+                var edit = new Button { Content = "\uE70F", FontFamily = icons, FontSize = 11, Margin = new Thickness(4, 0, 0, 0), ToolTip = "Adı değiştir" };
+                edit.SetResourceReference(FrameworkElement.StyleProperty, "PillBtn");
+                edit.FontFamily = icons;
+                edit.Click += (s, e) => RenameDevice(tok);
+                DockPanel.SetDock(edit, Dock.Right);
+                head.Children.Add(edit);
+                head.Children.Add(new TextBlock
+                {
+                    Text = d.Name,
+                    FontSize = 13,
+                    FontWeight = FontWeights.SemiBold,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    VerticalAlignment = VerticalAlignment.Center,
+                });
+                sp.Children.Add(head);
+
+                var status = new TextBlock { FontSize = 10, Margin = new Thickness(0, 2, 0, 0), Text = d.Online ? "Bağlı" : "Bekleniyor" };
+                status.SetResourceReference(TextBlock.ForegroundProperty, "SubFg");
+                sp.Children.Add(status);
+
+                var hint = new TextBlock { FontSize = 10, Text = "Dosyayı buraya bırak" };
+                hint.SetResourceReference(TextBlock.ForegroundProperty, "SubFg");
+                sp.Children.Add(hint);
+
+                var auto = new CheckBox
+                {
+                    Content = "Otomatik SS",
+                    IsChecked = d.AutoSend,
+                    Margin = new Thickness(0, 6, 0, 0),
+                    ToolTip = "Açıkken Win+Shift+S ile aldığın ekran görüntüsü bu cihaza kendiliğinden gider",
+                };
+                auto.SetResourceReference(FrameworkElement.StyleProperty, "Toggle");
+                auto.Click += (s, e) =>
+                {
+                    _bridge.SetAuto(tok, auto.IsChecked == true);
+                    Flash(auto.IsChecked == true ? "Otomatik SS açık: " + d.Name : "Otomatik SS kapalı: " + d.Name, 3);
+                };
+                sp.Children.Add(auto);
+
+                var paste = new Button
+                {
+                    Content = "Panodan gönder",
+                    Margin = new Thickness(0, 6, 0, 0),
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                    ToolTip = "Panodaki görseli ya da kopyalanan dosyayı yalnızca bu cihaza gönderir",
+                };
+                paste.SetResourceReference(FrameworkElement.StyleProperty, "AccentBtn");
+                paste.Click += (s, e) => PasteToTablet(new[] { tok });
+                sp.Children.Add(paste);
+
+                root.Child = sp;
+                DevicePanel.Children.Add(root);
+                _cards.Add(new DevCard { Token = tok, StatusTb = status, Auto = auto });
+            }
+        }
+
+        void RenameDevice(string token)
+        {
+            var cur = _bridge.Snapshot().FirstOrDefault(x => x.Token == token)?.Name ?? "";
+            var nn = AskText("Cihaz adı", cur);
+            if (string.IsNullOrWhiteSpace(nn)) return;
+            _bridge.Rename(token, nn);
+            _cardsKey = "";
+            RefreshBridgeUi();
+        }
+
+        static string AskText(string title, string initial)
+        {
+            var tb = new TextBox { Text = initial, MinWidth = 240, Margin = new Thickness(0, 0, 0, 12) };
+            var ok = new Button { Content = "Kaydet", IsDefault = true, Padding = new Thickness(16, 4, 16, 4), HorizontalAlignment = HorizontalAlignment.Right };
+            var sp = new StackPanel { Margin = new Thickness(16) };
+            sp.Children.Add(tb);
+            sp.Children.Add(ok);
+            var w = new Window
+            {
+                Title = title,
+                Content = sp,
+                SizeToContent = SizeToContent.WidthAndHeight,
+                WindowStartupLocation = WindowStartupLocation.CenterScreen,
+                ResizeMode = ResizeMode.NoResize,
+                Topmost = true,
+                ShowInTaskbar = false,
+            };
+            string result = null;
+            ok.Click += (s, e) => { result = tb.Text; w.DialogResult = true; };
+            w.Loaded += (s, e) => { tb.Focus(); tb.SelectAll(); };
+            return w.ShowDialog() == true ? result : null;
         }
 
         void OnReceivedFromTablet(string f)
@@ -531,71 +745,86 @@ namespace Tessa
         static readonly string[] ImageExt = { ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".heic" };
 
         /// <summary>Dosyaları köprü kuyruğuna koyar; tablet bağlıysa anında iner, değilse bağlanınca.</summary>
-        async Task SendToTablet(IEnumerable<string> files)
+        async Task SendToTablet(IEnumerable<string> files, IEnumerable<string> tokens = null)
         {
             var list = files.Where(File.Exists).ToList();
             if (list.Count == 0) { TabletStatus.Text = "Klasör gönderilemez, dosya seç"; return; }
-            if (!_bridge.IsPaired) { TabletStatus.Text = "Önce tableti eşleştir (Ayarlar)"; return; }
+            if (!_bridge.IsPaired) { TabletStatus.Text = "Önce bir cihaz eşleştir (Ayarlar)"; return; }
+            var tk = tokens?.ToList();
             int ok = 0;
             foreach (var f in list)
             {
                 TabletStatus.Text = "Hazırlanıyor: " + Path.GetFileName(f);
-                try { await Task.Run(() => _bridge.Enqueue(f)); ok++; }
+                try { await Task.Run(() => _bridge.Enqueue(f, tk)); ok++; }
                 catch (Exception ex) { TabletStatus.Text = "Hata: " + ex.Message; }
             }
-            TabletStatus.Text = _bridge.Online ? $"{ok} dosya tablete gidiyor" : $"{ok} dosya sırada, tablet bağlanınca inecek";
-            Flash("Tablete gidiyor");
+            TabletStatus.Text = $"{ok} dosya gönderiliyor";
+            Flash("Gönderiliyor");
         }
 
-        void SendImage(byte[] png)
+        void SendImage(byte[] png, IEnumerable<string> tokens = null)
         {
-            if (!_bridge.IsPaired) { Flash("Önce tableti eşleştir", 5); return; }
+            if (!_bridge.IsPaired) { Flash("Önce bir cihaz eşleştir", 5); return; }
             var name = $"Tessa_{DateTime.Now:yyyyMMdd_HHmmss}.png";
-            Task.Run(() => _bridge.EnqueueBytes(name, png));
+            var tk = tokens?.ToList();
+            Task.Run(() => _bridge.EnqueueBytes(name, png, tk));
             _lastSentHash = Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(png));
             _lastSentAt = DateTime.Now;
-            TabletStatus.Text = "Görsel tablete gidiyor";
-            Flash("Tablete gidiyor");
+            TabletStatus.Text = "Görsel gönderiliyor";
+            Flash("Görsel gönderiliyor");
+        }
+
+        /// <summary>Kısayol hedefi: "Otomatik SS" açık cihazlar; hiçbiri açık değilse hepsi (null).</summary>
+        string[] HotkeyTargets()
+        {
+            var on = _bridge.Snapshot().Where(d => d.AutoSend).Select(d => d.Token).ToArray();
+            return on.Length > 0 ? on : null;
         }
 
         /// <summary>Panodaki dosya(lar) ya da görüntüyü tablete yollar. Ctrl+V (panel odaktayken) ve Ctrl+Alt+V (her yerde).</summary>
-        void PasteToTablet()
+        void PasteToTablet(IEnumerable<string> tokens = null)
         {
+            var tk = tokens ?? HotkeyTargets();
             try
             {
                 if (Clipboard.ContainsFileDropList())
                 {
                     var l = Clipboard.GetFileDropList().Cast<string>().ToList();
-                    _ = SendToTablet(l);
+                    _ = SendToTablet(l, tk);
                     return;
                 }
             }
             catch { }
             var png = ClipboardPng();
-            if (png != null) { SendImage(png); return; }
+            if (png != null) { SendImage(png, tk); return; }
             Flash("Panoda gönderilecek görsel/dosya yok", 3);
         }
 
         void Window_PreviewKeyDown(object sender, KeyEventArgs e)
         {
-            if (e.Key == Key.V && Keyboard.Modifiers == ModifierKeys.Control && _expanded && !(Keyboard.FocusedElement is TextBox))
-            {
-                e.Handled = true;
-                PasteToTablet();
-            }
+            if (!_expanded || Keyboard.FocusedElement is TextBox) return;
+            bool ctrl = Keyboard.Modifiers == ModifierKeys.Control;
+            bool shelf = TabShelf.IsChecked == true;
+
+            if (e.Key == Key.V && ctrl) { e.Handled = true; PasteToTablet(); }
+            else if (shelf && e.Key == Key.Delete) { e.Handled = true; RemoveSelected(); }
+            else if (shelf && e.Key == Key.Z && ctrl) { e.Handled = true; UndoRemove(); }
+            else if (shelf && e.Key == Key.A && ctrl) { e.Handled = true; ShelfList.SelectAll(); }
         }
 
         // Panoya görüntü düşünce (Win+Shift+S, kopyala...) otomatik gönder
         void AutoSendClipboard()
         {
-            if (!_settings.AutoClipboard || _waitingShot) return;
-            if (!_bridge.IsPaired || !_bridge.Online) return;
+            if (_waitingShot) return;
+            // yalnızca "Otomatik SS" açık ve şu an bağlı cihazlar
+            var targets = _bridge.Snapshot().Where(d => d.AutoSend && d.Online).Select(d => d.Token).ToList();
+            if (targets.Count == 0) return;
             try { if (Clipboard.ContainsFileDropList()) return; } catch { return; }
             var png = ClipboardPng();
             if (png == null) return;
             var h = Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(png));
             if (h == _lastSentHash && (DateTime.Now - _lastSentAt).TotalSeconds < 10) return; // aynı görüntüyü iki kez yollama
-            SendImage(png);
+            SendImage(png, targets);
         }
 
         [DllImport("user32.dll")] static extern bool AddClipboardFormatListener(IntPtr h);
@@ -603,16 +832,8 @@ namespace Tessa
 
         void ApplyAutoClip()
         {
-            var h = new WindowInteropHelper(this).Handle;
-            if (_settings.AutoClipboard) AddClipboardFormatListener(h); else RemoveClipboardFormatListener(h);
-        }
-
-        void AutoClip_Click(object s, RoutedEventArgs e)
-        {
-            _settings.AutoClipboard = AutoClipCheck.IsChecked == true;
-            _settings.Save();
-            ApplyAutoClip();
-            Flash(_settings.AutoClipboard ? "Otomatik gönderim açık" : "Otomatik gönderim kapalı", 3);
+            // Pano dinleyicisi olay tabanlı: boştayken CPU harcamaz. Hangi cihaza gideceğini kartlardaki anahtar belirler.
+            AddClipboardFormatListener(new WindowInteropHelper(this).Handle);
         }
 
         void Sync_OpenRoot(object s, RoutedEventArgs e)
@@ -697,7 +918,6 @@ namespace Tessa
             var h = new WindowInteropHelper(this).Handle;
             RegisterHotKey(h, HotkeyId, 0x0001 | 0x0002 | 0x4000, 0x53); // Ctrl+Alt+S (tekrar etmesin)
             RegisterHotKey(h, HotkeyPasteId, 0x0001 | 0x0002 | 0x4000, 0x56); // Ctrl+Alt+V: panoyu tablete gönder
-            AutoClipCheck.IsChecked = _settings.AutoClipboard;
             ApplyAutoClip();
             HwndSource.FromHwnd(h)?.AddHook(WndProc);
         }
@@ -710,7 +930,6 @@ namespace Tessa
             return IntPtr.Zero;
         }
 
-        async void Screenshot_Click(object s, RoutedEventArgs e) => await ScreenshotToTablet();
 
         async Task ScreenshotToTablet()
         {
@@ -731,7 +950,7 @@ namespace Tessa
                     var png = ClipboardPng();
                     if (png != null)
                     {
-                        SendImage(png);
+                        SendImage(png, HotkeyTargets());
                         return;
                     }
                     seq = GetClipboardSequenceNumber();

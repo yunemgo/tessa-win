@@ -14,6 +14,8 @@ namespace Tessa
     {
         public string Token { get; set; } = "";
         public string Name { get; set; } = "";
+        /// <summary>Panoya düşen ekran görüntüsü bu cihaza otomatik gitsin mi?</summary>
+        public bool AutoSend { get; set; } = false;
     }
 
     // ---------------- Ayarlar ----------------
