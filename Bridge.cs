@@ -18,6 +18,15 @@ namespace Tessa
         public SharedDir S;
     }
 
+    /// <summary>100 MB ve üstü aktarımların ilerleme bilgisi (kartta çubuk olarak gösterilir).</summary>
+    public class Xfer
+    {
+        public string Id = "", Name = "", Msg = "";
+        public long Total, Done, Started;
+        public bool Up;          // true: cihazdan PC'ye
+        public int State = 1;    // 1 sürüyor, 2 bitti, 3 kesildi/iptal
+    }
+
     /// <summary>Aynı dosyayı alacak birden çok cihaz için ortak klasör; son cihaz alınca silinir.</summary>
     public class SharedDir
     {
@@ -34,6 +43,7 @@ namespace Tessa
     public class BridgeServer
     {
         public const int HttpPort = 53330, UdpPort = 53331;
+        public const long BigBytes = 100L * 1024 * 1024;
 
         readonly Settings _s;
         TcpListener _tcp;
@@ -44,6 +54,7 @@ namespace Tessa
             public List<Offer> Queue = new List<Offer>();
             public List<TaskCompletionSource<bool>> Waiters = new List<TaskCompletionSource<bool>>();
             public long LastPoll;
+            public Xfer X;
         }
         readonly Dictionary<string, Dev> _devs = new Dictionary<string, Dev>();
         readonly object _lock = new object();
@@ -75,6 +86,11 @@ namespace Tessa
             public string Token, Name;
             public bool Online, AutoSend;
             public int Pending;
+            // Büyük dosya aktarımı (XState 0 = yok)
+            public int XState;
+            public string XName = "", XMsg = "";
+            public long XTotal, XDone, XStarted;
+            public bool XUp;
         }
 
         /// <summary>Eşleşmiş cihazların anlık durumu (eşleşme sırasıyla).</summary>
@@ -93,6 +109,13 @@ namespace Tessa
                         AutoSend = pd.AutoSend,
                         Online = d != null && Fresh(d),
                         Pending = d?.Queue.Count ?? 0,
+                        XState = d?.X?.State ?? 0,
+                        XName = d?.X?.Name ?? "",
+                        XMsg = d?.X?.Msg ?? "",
+                        XTotal = d?.X?.Total ?? 0,
+                        XDone = d?.X?.Done ?? 0,
+                        XStarted = d?.X?.Started ?? 0,
+                        XUp = d?.X?.Up ?? false,
                     });
                 }
                 return list;
@@ -107,6 +130,15 @@ namespace Tessa
                 if (pd != null) pd.AutoSend = on;
             }
             _s.Save();
+        }
+
+        /// <summary>Biten/kesilen aktarım bilgisini karttan kaldırır (çarpı düğmesi).</summary>
+        public void ClearXfer(string token)
+        {
+            lock (_lock)
+            {
+                if (_devs.TryGetValue(token, out var d) && d.X != null && d.X.State != 1) d.X = null;
+            }
         }
 
         public void Rename(string token, string name)
@@ -387,8 +419,28 @@ namespace Tessa
                         if (o == null || !File.Exists(o.Path)) { await Reply(ns, 404, "Not Found", "yok"); return; }
                         using var fs = new FileStream(o.Path, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, true);
                         await WriteHead(ns, 200, "OK", "application/octet-stream", fs.Length);
-                        await fs.CopyToAsync(ns, 65536);
-                        await ns.FlushAsync();
+                        Xfer xf = null;
+                        if (fs.Length >= BigBytes)
+                        {
+                            xf = new Xfer { Id = o.Id, Name = o.Name, Total = fs.Length, Started = DateTime.UtcNow.Ticks };
+                            lock (_lock) dev.X = xf;
+                        }
+                        try
+                        {
+                            var fbuf = new byte[65536];
+                            int fn;
+                            while ((fn = await fs.ReadAsync(fbuf, 0, fbuf.Length)) > 0)
+                            {
+                                await ns.WriteAsync(fbuf, 0, fn);
+                                if (xf != null) xf.Done += fn;
+                            }
+                            await ns.FlushAsync();
+                        }
+                        catch
+                        {
+                            if (xf != null && xf.State == 1) { xf.State = 3; xf.Msg = "Bağlantı kesildi"; }
+                            throw;
+                        }
                         return;
                     }
 
@@ -400,6 +452,12 @@ namespace Tessa
                         {
                             o = dev.Queue.FirstOrDefault(x => x.Id == id);
                             if (o != null) dev.Queue.Remove(o);
+                            var ax = dev.X;
+                            if (ax != null && ax.Id == id && !ax.Up)
+                            {
+                                if (ax.Done >= ax.Total) { ax.State = 2; ax.Msg = ""; }
+                                else { ax.State = 3; ax.Msg = "Alıcı iptal etti"; }
+                            }
                         }
                         if (o != null && Interlocked.Decrement(ref o.S.Refs) <= 0)
                         {
@@ -421,6 +479,12 @@ namespace Tessa
                         Directory.CreateDirectory(InboxDir);
                         var dest = UniquePath(InboxDir, name);
                         var tmp = dest + ".part";
+                        Xfer ux = null;
+                        if (len >= BigBytes)
+                        {
+                            ux = new Xfer { Id = Guid.NewGuid().ToString("N"), Name = System.IO.Path.GetFileName(dest), Total = len, Up = true, Started = DateTime.UtcNow.Ticks };
+                            lock (_lock) dev.X = ux;
+                        }
                         try
                         {
                             using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 65536, true))
@@ -433,12 +497,15 @@ namespace Tessa
                                     if (n <= 0) throw new IOException("bağlantı kesildi");
                                     await fs.WriteAsync(buf, 0, n);
                                     left -= n;
+                                    if (ux != null) ux.Done = len - left;
                                 }
                             }
                             File.Move(tmp, dest);
+                            if (ux != null) { ux.Done = ux.Total; ux.State = 2; }
                         }
                         catch
                         {
+                            if (ux != null && ux.State == 1) { ux.State = 3; ux.Msg = "Alıcı iptal etti"; }
                             try { File.Delete(tmp); } catch { }
                             throw;
                         }

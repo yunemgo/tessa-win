@@ -56,7 +56,7 @@ namespace Tessa
         DateTime _lastUpdCheck = DateTime.MinValue;
         Updater.Info _upd;
         readonly Stack<List<(int Idx, string Path)>> _undo = new Stack<List<(int Idx, string Path)>>();
-        class DevCard { public string Token; public TextBlock StatusTb; public CheckBox Auto; public Border Root; public TextBlock Hint; }
+        class DevCard { public string Token; public TextBlock StatusTb; public CheckBox Auto; public Border Root; public TextBlock Hint; public StackPanel Tx; public TextBlock TxName, TxInfo; public Border TxFill; public ScaleTransform TxScale; public Button TxClose; }
         readonly HashSet<string> _sel = new HashSet<string>();
         readonly List<DevCard> _cards = new List<DevCard>();
         string _cardsKey = "";
@@ -628,7 +628,46 @@ namespace Tessa
                 if (d.Pending > 0) s2 += $" · {d.Pending} sırada";
                 if (c.StatusTb.Text != s2) c.StatusTb.Text = s2;
                 if (c.Auto.IsChecked != d.AutoSend) c.Auto.IsChecked = d.AutoSend;
+                UpdateXferUi(c, d);
             }
+        }
+
+        static string FmtSize(double b)
+        {
+            if (b >= 1073741824) return (b / 1073741824).ToString("0.0") + " GB";
+            return (b / 1048576).ToString("0") + " MB";
+        }
+
+        static string FmtTime(double sec)
+        {
+            if (double.IsNaN(sec) || double.IsInfinity(sec) || sec < 0) return "";
+            int s = (int)Math.Ceiling(sec);
+            if (s < 60) return s + " sn";
+            if (s < 3600) return (s / 60) + " dk " + (s % 60) + " sn";
+            return (s / 3600) + " sa " + ((s % 3600) / 60) + " dk";
+        }
+
+        void UpdateXferUi(DevCard c, BridgeServer.DeviceInfo d)
+        {
+            bool has = d.XState != 0;
+            c.Tx.Visibility = has ? Visibility.Visible : Visibility.Collapsed;
+            c.Hint.Visibility = has ? Visibility.Collapsed : Visibility.Visible;
+            if (!has) return;
+            double frac = d.XTotal > 0 ? Math.Min(1.0, (double)d.XDone / d.XTotal) : 0;
+            c.TxScale.ScaleX = d.XState == 2 ? 1 : frac;
+            c.TxName.Text = d.XName;
+            c.TxClose.Visibility = d.XState == 1 ? Visibility.Collapsed : Visibility.Visible;
+            string info;
+            if (d.XState == 2) info = d.XUp ? "Alındı" : "Gönderim tamamlandı";
+            else if (d.XState == 3) info = string.IsNullOrEmpty(d.XMsg) ? "Kesildi" : d.XMsg;
+            else
+            {
+                double secs = (DateTime.UtcNow.Ticks - d.XStarted) / (double)TimeSpan.TicksPerSecond;
+                double speed = secs > 0.5 ? d.XDone / secs : 0;
+                info = (d.XUp ? "Alınıyor " : "Gönderiliyor ") + (int)(frac * 100) + "%\n" + FmtSize(d.XDone) + " / " + FmtSize(d.XTotal);
+                if (speed > 1) info += "\n" + (speed / 1048576).ToString("0.0") + " MB/sn · " + FmtTime((d.XTotal - d.XDone) / speed);
+            }
+            if (c.TxInfo.Text != info) c.TxInfo.Text = info;
         }
 
         void RebuildDeviceCards(List<BridgeServer.DeviceInfo> list)
@@ -723,6 +762,32 @@ namespace Tessa
                 };
                 hint.SetResourceReference(TextBlock.ForegroundProperty, "SubFg");
                 zone.Children.Add(hint);
+
+                // Büyük dosya aktarımı: ilerleme çubuğu (100 MB altında hiç görünmez)
+                var tx = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 4, 8, 4), Visibility = Visibility.Collapsed };
+                var txTitle = new DockPanel();
+                var txClose = new Button { Content = "\uE711", FontFamily = icons, FontSize = 9, Width = 20, Height = 20, ToolTip = "Kapat", Visibility = Visibility.Collapsed, Margin = new Thickness(4, 0, 0, 0) };
+                txClose.SetResourceReference(FrameworkElement.StyleProperty, "IconBtn");
+                txClose.Margin = new Thickness(4, 0, 0, 0);
+                txClose.Click += (s, e) => { _bridge.ClearXfer(tok); RefreshBridgeUi(); };
+                DockPanel.SetDock(txClose, Dock.Right);
+                var txName = new TextBlock { FontSize = 10, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+                txTitle.Children.Add(txClose);
+                txTitle.Children.Add(txName);
+                tx.Children.Add(txTitle);
+                var txBar = new Grid { Height = 6, Margin = new Thickness(0, 5, 0, 4) };
+                var txTrack = new Border { CornerRadius = new CornerRadius(3) };
+                txTrack.SetResourceReference(Border.BackgroundProperty, "BtnHover");
+                var txScale = new ScaleTransform(0, 1);
+                var txFill = new Border { CornerRadius = new CornerRadius(3), RenderTransformOrigin = new Point(0, 0.5), RenderTransform = txScale };
+                txFill.SetResourceReference(Border.BackgroundProperty, "Accent");
+                txBar.Children.Add(txTrack);
+                txBar.Children.Add(txFill);
+                tx.Children.Add(txBar);
+                var txInfo = new TextBlock { FontSize = 10, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Left };
+                txInfo.SetResourceReference(TextBlock.ForegroundProperty, "SubFg");
+                tx.Children.Add(txInfo);
+                zone.Children.Add(tx);
                 Grid.SetRow(zone, 2);
                 content.Children.Add(zone);
 
@@ -787,7 +852,7 @@ namespace Tessa
 
                 root.Child = sp;
                 DevicePanel.Children.Add(root);
-                _cards.Add(new DevCard { Token = tok, StatusTb = status, Auto = auto, Root = root, Hint = hint });
+                _cards.Add(new DevCard { Token = tok, StatusTb = status, Auto = auto, Root = root, Hint = hint, Tx = tx, TxName = txName, TxInfo = txInfo, TxFill = txFill, TxScale = txScale, TxClose = txClose });
             }
             _sel.RemoveWhere(t => !list.Any(d => d.Token == t));
             UpdateSelUi();
@@ -1731,7 +1796,7 @@ namespace Tessa
         // ---------- Kompakt görünümde "yükleniyor" simgesi ----------
         void UpdateBusy()
         {
-            bool busy = _preparing > 0 || _bridge.Snapshot().Any(d => d.Online && d.Pending > 0);
+            bool busy = _preparing > 0 || _bridge.Snapshot().Any(d => (d.Online && d.Pending > 0) || d.XState == 1);
             if (busy && !_spinning)
             {
                 _spinning = true;
