@@ -14,7 +14,7 @@ namespace Tessa
         [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
         interface IMMDeviceEnumerator
         {
-            int EnumAudioEndpoints(int dataFlow, int stateMask, out IntPtr devices);
+            [PreserveSig] int EnumAudioEndpoints(int dataFlow, int stateMask, out IMMDeviceCollection devices);
             int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice endpoint);
         }
 
@@ -23,6 +23,109 @@ namespace Tessa
         {
             int Activate(ref Guid iid, int clsCtx, IntPtr activationParams,
                          [MarshalAs(UnmanagedType.IUnknown)] out object iface);
+            [PreserveSig] int OpenPropertyStore(int access, out IPropertyStore props);
+            [PreserveSig] int GetId([MarshalAs(UnmanagedType.LPWStr)] out string id);
+            [PreserveSig] int GetState(out int state);
+        }
+
+        [ComImport, Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IMMDeviceCollection
+        {
+            [PreserveSig] int GetCount(out uint count);
+            [PreserveSig] int Item(uint index, out IMMDevice device);
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct PropertyKey { public Guid fmtid; public uint pid; }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct PropVariant { public ushort vt; public ushort w1, w2, w3; public IntPtr p; public IntPtr p2; }
+
+        [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IPropertyStore
+        {
+            [PreserveSig] int GetCount(out uint count);
+            [PreserveSig] int GetAt(uint index, out PropertyKey key);
+            [PreserveSig] int GetValue(ref PropertyKey key, out PropVariant value);
+            [PreserveSig] int SetValue(ref PropertyKey key, ref PropVariant value);
+            [PreserveSig] int Commit();
+        }
+
+        [DllImport("ole32.dll")] static extern int PropVariantClear(ref PropVariant pv);
+
+        // Varsayılan ses çıkışını değiştirmek için Windows'un belgelenmemiş ama yaygın kullanılan arayüzü
+        [ComImport, Guid("870AF99C-171D-4F9E-AF0D-E63DF40C2BC9")]
+        class PolicyConfigClient { }
+
+        [ComImport, Guid("F8679F50-850A-41CF-9C72-430F290290C8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IPolicyConfig
+        {
+            [PreserveSig] int GetMixFormat([MarshalAs(UnmanagedType.LPWStr)] string name, IntPtr format);
+            [PreserveSig] int GetDeviceFormat([MarshalAs(UnmanagedType.LPWStr)] string name, [MarshalAs(UnmanagedType.Bool)] bool def, IntPtr format);
+            [PreserveSig] int ResetDeviceFormat([MarshalAs(UnmanagedType.LPWStr)] string name);
+            [PreserveSig] int SetDeviceFormat([MarshalAs(UnmanagedType.LPWStr)] string name, IntPtr endpointFormat, IntPtr mixFormat);
+            [PreserveSig] int GetProcessingPeriod([MarshalAs(UnmanagedType.LPWStr)] string name, [MarshalAs(UnmanagedType.Bool)] bool def, IntPtr defaultPeriod, IntPtr minimumPeriod);
+            [PreserveSig] int SetProcessingPeriod([MarshalAs(UnmanagedType.LPWStr)] string name, IntPtr period);
+            [PreserveSig] int GetShareMode([MarshalAs(UnmanagedType.LPWStr)] string name, IntPtr mode);
+            [PreserveSig] int SetShareMode([MarshalAs(UnmanagedType.LPWStr)] string name, IntPtr mode);
+            [PreserveSig] int GetPropertyValue([MarshalAs(UnmanagedType.LPWStr)] string name, [MarshalAs(UnmanagedType.Bool)] bool fx, IntPtr key, IntPtr value);
+            [PreserveSig] int SetPropertyValue([MarshalAs(UnmanagedType.LPWStr)] string name, [MarshalAs(UnmanagedType.Bool)] bool fx, IntPtr key, IntPtr value);
+            [PreserveSig] int SetDefaultEndpoint([MarshalAs(UnmanagedType.LPWStr)] string name, int role);
+            [PreserveSig] int SetEndpointVisibility([MarshalAs(UnmanagedType.LPWStr)] string name, [MarshalAs(UnmanagedType.Bool)] bool visible);
+        }
+
+        public class OutDev
+        {
+            public string Id, Name;
+            public bool IsDefault;
+        }
+
+        /// <summary>Etkin ses çıkış cihazları (hoparlör, kulaklık...).</summary>
+        public List<OutDev> OutputDevices()
+        {
+            var list = new List<OutDev>();
+            try
+            {
+                var en = (IMMDeviceEnumerator)new MMDeviceEnumeratorCom();
+                string defId = null;
+                if (en.GetDefaultAudioEndpoint(0, 1, out var dd) == 0 && dd != null) dd.GetId(out defId);
+                if (en.EnumAudioEndpoints(0 /*eRender*/, 1 /*DEVICE_STATE_ACTIVE*/, out var col) != 0 || col == null) return list;
+                col.GetCount(out var n);
+                for (uint i = 0; i < n; i++)
+                {
+                    if (col.Item(i, out var dev) != 0 || dev == null) continue;
+                    if (dev.GetId(out var id) != 0 || id == null) continue;
+                    string name = id;
+                    if (dev.OpenPropertyStore(0 /*STGM_READ*/, out var ps) == 0 && ps != null)
+                    {
+                        var key = new PropertyKey { fmtid = new Guid("A45C254E-DF1C-4EFD-8020-67D146A850E0"), pid = 14 }; // PKEY_Device_FriendlyName
+                        if (ps.GetValue(ref key, out var pv) == 0)
+                        {
+                            if (pv.vt == 31 /*VT_LPWSTR*/) name = Marshal.PtrToStringUni(pv.p) ?? id;
+                            PropVariantClear(ref pv);
+                        }
+                    }
+                    list.Add(new OutDev { Id = id, Name = name, IsDefault = id == defId });
+                }
+            }
+            catch { }
+            return list;
+        }
+
+        /// <summary>Seçilen cihazı varsayılan çıkış yapar (konsol, multimedya, iletişim).</summary>
+        public bool SetDefault(string id)
+        {
+            try
+            {
+                var pc = (IPolicyConfig)new PolicyConfigClient();
+                bool ok = true;
+                for (int role = 0; role < 3; role++) ok &= pc.SetDefaultEndpoint(id, role) == 0;
+                _lastAcquire = DateTime.MinValue; // ölçer ve ses yeni cihaza bağlansın
+                _meter = null;
+                _vol = null;
+                return ok;
+            }
+            catch { return false; }
         }
 
         [ComImport, Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]

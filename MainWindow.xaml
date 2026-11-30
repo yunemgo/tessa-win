@@ -298,7 +298,17 @@
                         <ColumnDefinition/>
                     </Grid.ColumnDefinitions>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
-                        <TextBlock x:Name="CompactStatus" FontSize="11" Foreground="{DynamicResource Accent}" VerticalAlignment="Center"/>
+                        <Ellipse x:Name="Spin" Width="13" Height="13" StrokeThickness="2" Stroke="{DynamicResource Accent}"
+                                 StrokeDashArray="14 6" StrokeDashCap="Round" Visibility="Collapsed"
+                                 RenderTransformOrigin="0.5,0.5" Margin="0,0,6,0" VerticalAlignment="Center">
+                            <Ellipse.RenderTransform>
+                                <RotateTransform x:Name="SpinRot"/>
+                            </Ellipse.RenderTransform>
+                        </Ellipse>
+                        <TextBlock x:Name="DoneIcon" Text="&#xE73E;" FontFamily="{StaticResource Icons}" FontSize="12"
+                                   Foreground="{DynamicResource Accent}" Visibility="Collapsed" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="CompactStatus" FontSize="11" Foreground="{DynamicResource Accent}" VerticalAlignment="Center"
+                                   MaxWidth="62" TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
                     <TextBlock x:Name="CompactClock" Grid.Column="1" FontWeight="SemiBold" FontSize="13"
                                FontFamily="Segoe UI Variable Display, Segoe UI"
@@ -374,6 +384,8 @@
                                     <DockPanel Grid.Row="2" Margin="0,6,0,0">
                                         <Button x:Name="MuteBtn" DockPanel.Dock="Left" Style="{StaticResource IconBtn}" Width="28" Height="28" FontSize="12"
                                                 Content="&#xE767;" Click="Vol_Mute" ToolTip="Sesi kapat / aç" Margin="0,0,8,0"/>
+                                        <Button x:Name="OutBtn" DockPanel.Dock="Right" Style="{StaticResource IconBtn}" Width="28" Height="28" FontSize="12"
+                                                Content="&#xE7F6;" Click="Out_Click" ToolTip="Ses çıkışını seç (hoparlör / kulaklık)" Margin="6,0,0,0"/>
                                         <TextBlock x:Name="VolText" DockPanel.Dock="Right" Width="38" FontSize="11" TextAlignment="Right"
                                                    Foreground="{DynamicResource SubFg}" VerticalAlignment="Center"/>
                                         <Slider x:Name="VolSlider" Style="{StaticResource VolSlider}" VerticalAlignment="Center"
@@ -397,10 +409,58 @@
                                 </DockPanel>
                             </Border>
 
-                            <!-- Seçili günün etkinlikleri -->
-                            <Border Grid.Column="4" Style="{StaticResource Card}">
+                            <!-- Sistem: Wi-Fi, Bluetooth, pil, parlaklık -->
+                            <Border x:Name="SysCard" Grid.Column="4" Style="{StaticResource Card}" Padding="12,10">
+                                <StackPanel VerticalAlignment="Center">
+                                    <DockPanel Margin="0,0,0,10">
+                                        <TextBlock DockPanel.Dock="Left" Text="&#xE701;" FontFamily="{StaticResource Icons}" FontSize="16"
+                                                   Foreground="{DynamicResource Accent}" Width="26" VerticalAlignment="Center"/>
+                                        <StackPanel>
+                                            <TextBlock Text="Wi-Fi" FontSize="10" Foreground="{DynamicResource SubFg}"/>
+                                            <TextBlock x:Name="WifiText" Text="..." FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <DockPanel Margin="0,0,0,10">
+                                        <TextBlock DockPanel.Dock="Left" Text="&#xE702;" FontFamily="{StaticResource Icons}" FontSize="16"
+                                                   Foreground="{DynamicResource Accent}" Width="26" VerticalAlignment="Center"/>
+                                        <StackPanel>
+                                            <TextBlock Text="Bluetooth" FontSize="10" Foreground="{DynamicResource SubFg}"/>
+                                            <TextBlock x:Name="BtText" Text="..." FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <DockPanel Margin="0,0,0,10">
+                                        <TextBlock DockPanel.Dock="Left" Text="&#xE83F;" FontFamily="{StaticResource Icons}" FontSize="16"
+                                                   Foreground="{DynamicResource Accent}" Width="26" VerticalAlignment="Center"/>
+                                        <StackPanel>
+                                            <TextBlock Text="Pil" FontSize="10" Foreground="{DynamicResource SubFg}"/>
+                                            <TextBlock x:Name="BatText" Text="..." FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                            <Grid Height="5" Margin="0,4,0,0">
+                                                <Border CornerRadius="2.5" Background="{DynamicResource BtnBg}"/>
+                                                <Border x:Name="BatFill" CornerRadius="2.5" Background="{DynamicResource Accent}" RenderTransformOrigin="0,0.5">
+                                                    <Border.RenderTransform>
+                                                        <ScaleTransform x:Name="BatScale" ScaleX="0"/>
+                                                    </Border.RenderTransform>
+                                                </Border>
+                                            </Grid>
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Left" Text="&#xE706;" FontFamily="{StaticResource Icons}" FontSize="16"
+                                                   Foreground="{DynamicResource Accent}" Width="26" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="BrightText" DockPanel.Dock="Right" Width="36" FontSize="11" TextAlignment="Right"
+                                                   Foreground="{DynamicResource SubFg}" VerticalAlignment="Center"/>
+                                        <Slider x:Name="BrightSlider" Style="{StaticResource VolSlider}" Minimum="0" Maximum="100"
+                                                VerticalAlignment="Center" ValueChanged="Bright_Changed" ToolTip="Ekran parlaklığı"/>
+                                    </DockPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Seçili günün etkinlikleri (takvimde güne tıklayınca sistem kartının yerine açılır) -->
+                            <Border x:Name="DayCard" Grid.Column="4" Style="{StaticResource Card}" Visibility="Collapsed">
                                 <DockPanel>
                                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource IconBtn}" Width="24" Height="24" FontSize="10"
+                                                Content="&#xE711;" Click="Day_Close" ToolTip="Kapat" Margin="4,0,0,0"/>
                                         <Button DockPanel.Dock="Right" Style="{StaticResource IconBtn}" Width="24" Height="24" FontSize="10"
                                                 Content="&#xE710;" Click="Cal_OpenGoogle" ToolTip="Google Takvim'de aç / etkinlik ekle" Margin="0"/>
                                         <TextBlock x:Name="DayTitle" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
@@ -438,7 +498,7 @@
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition/>
                                 <ColumnDefinition Width="10"/>
-                                <ColumnDefinition Width="190"/>
+                                <ColumnDefinition Width="332"/>
                             </Grid.ColumnDefinitions>
                             <Border Style="{StaticResource Card}" Padding="8">
                                 <Grid>
@@ -510,7 +570,7 @@
                                 </Grid.RowDefinitions>
                                 <ScrollViewer VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
                                     <Grid>
-                                        <StackPanel x:Name="DevicePanel"/>
+                                        <WrapPanel x:Name="DevicePanel" Orientation="Horizontal" VerticalAlignment="Top"/>
                                         <TextBlock x:Name="NoDeviceHint" Foreground="{DynamicResource SubFg}" FontSize="12"
                                                    TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" Margin="8"
                                                    Text="Eşleşmiş cihaz yok&#x0a;Ayarlar'daki kodu telefona veya tablete gir"/>

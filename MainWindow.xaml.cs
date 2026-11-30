@@ -12,6 +12,8 @@ using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Win32;
+using Windows.Devices.Radios;
+using Windows.Networking.Connectivity;
 
 namespace Tessa
 {
@@ -57,6 +59,14 @@ namespace Tessa
         readonly List<DevCard> _cards = new List<DevCard>();
         string _cardsKey = "";
         bool _keepSel;
+        // yükleniyor simgesi
+        int _preparing; bool _spinning; DateTime _doneUntil;
+        // sağ panel
+        bool _dayOpen;
+        int _sysTick;
+        readonly DispatcherTimer _brightTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
+        bool _brightLoading;
+        ContextMenu _outMenu;
         readonly Border[] _calCells = new Border[42];
         readonly TextBlock[] _calNums = new TextBlock[42];
         readonly System.Windows.Shapes.Ellipse[] _calDots = new System.Windows.Shapes.Ellipse[42];
@@ -93,6 +103,12 @@ namespace Tessa
             _collapse.Tick += (s, e) => TryCollapse();
             _viz.Tick += (s, e) => VizTick();
             _viz.Start();
+            _brightTimer.Tick += (s, e) =>
+            {
+                _brightTimer.Stop();
+                int v = (int)Math.Round(BrightSlider.Value);
+                Task.Run(() => WriteBrightness(v));
+            };
 
             _media.Changed += UpdateMedia;
 
@@ -134,12 +150,15 @@ namespace Tessa
             Expanded.Visibility = Visibility.Visible;
             Fade(Expanded, 1, 260, null, 90);
             SyncVolume();
+            RefreshSystem();
+            _ = LoadBrightnessAsync();
         }
 
         void Collapse()
         {
             if (!_expanded) return;
             _expanded = false;
+            ShowDay(false); // sonraki açılışta yine sistem paneli görünsün
             Animate(CW, CH, 300, new CubicEase { EasingMode = EasingMode.EaseInOut });
             Island.CornerRadius = new CornerRadius(0, 0, 16, 16);
             Fade(Expanded, 0, 120, () => { if (!_expanded) Expanded.Visibility = Visibility.Collapsed; });
@@ -163,7 +182,7 @@ namespace Tessa
 
         void TryCollapse()
         {
-            bool menuOpen = IslandMenu.IsOpen || ShelfMenu.IsOpen;
+            bool menuOpen = IslandMenu.IsOpen || ShelfMenu.IsOpen || (_outMenu != null && _outMenu.IsOpen);
             bool typing = Keyboard.FocusedElement is TextBox tb && tb.IsKeyboardFocusWithin && IsActive;
             if (Island.IsMouseOver || menuOpen || _dragOver || _draggingOut || typing || DateTime.Now < _notifyUntil) return;
             _collapse.Stop();
@@ -234,7 +253,8 @@ namespace Tessa
             if ((now - _lastUpdCheck).TotalHours >= 6 && _upd == null) _ = CheckUpdateQuiet();
 
             // Ada açıkken klavyeden değişen sesi de yansıt
-            if (_expanded) { SyncVolume(); RefreshBridgeUi(); }
+            if (_expanded) { SyncVolume(); RefreshBridgeUi(); RefreshSystem(); }
+            UpdateBusy();
 
             // Medya event'leri kaçarsa diye 2 sn'de bir yokla (çok ucuz)
             if (++_pollCounter % 2 == 0) _media.Poll();
@@ -277,7 +297,8 @@ namespace Tessa
                 }
             }
 
-            if (_flash != null && now < _flashUntil) status = _flash;
+            // Kompakt görünümde yer dar: yalnızca kısa mesajlar yazı olarak gösterilir (gönderme durumu simgeyle)
+            if (_flash != null && now < _flashUntil && _flash.Length <= 8) status = _flash;
             CompactStatus.Text = status;
         }
 
@@ -621,7 +642,8 @@ namespace Tessa
                     CornerRadius = new CornerRadius(16),
                     BorderThickness = new Thickness(1.5),
                     Padding = new Thickness(10, 8, 10, 8),
-                    Margin = new Thickness(0, 0, 0, 8),
+                    Width = 152,
+                    Margin = new Thickness(0, 0, 8, 8),
                     AllowDrop = true,
                 };
                 root.SetResourceReference(Border.BackgroundProperty, "AccentSoft");
@@ -752,14 +774,23 @@ namespace Tessa
             if (!_bridge.IsPaired) { TabletStatus.Text = "Önce bir cihaz eşleştir (Ayarlar)"; return; }
             var tk = tokens?.ToList();
             int ok = 0;
-            foreach (var f in list)
+            _preparing++;
+            UpdateBusy();
+            try
             {
-                TabletStatus.Text = "Hazırlanıyor: " + Path.GetFileName(f);
-                try { await Task.Run(() => _bridge.Enqueue(f, tk)); ok++; }
-                catch (Exception ex) { TabletStatus.Text = "Hata: " + ex.Message; }
+                foreach (var f in list)
+                {
+                    TabletStatus.Text = "Hazırlanıyor: " + Path.GetFileName(f);
+                    try { await Task.Run(() => _bridge.Enqueue(f, tk)); ok++; }
+                    catch (Exception ex) { TabletStatus.Text = "Hata: " + ex.Message; }
+                }
+            }
+            finally
+            {
+                _preparing--;
+                UpdateBusy();
             }
             TabletStatus.Text = $"{ok} dosya gönderiliyor";
-            Flash("Gönderiliyor");
         }
 
         void SendImage(byte[] png, IEnumerable<string> tokens = null)
@@ -767,11 +798,13 @@ namespace Tessa
             if (!_bridge.IsPaired) { Flash("Önce bir cihaz eşleştir", 5); return; }
             var name = $"Tessa_{DateTime.Now:yyyyMMdd_HHmmss}.png";
             var tk = tokens?.ToList();
-            Task.Run(() => _bridge.EnqueueBytes(name, png, tk));
+            _preparing++;
+            UpdateBusy();
+            _ = Task.Run(() => _bridge.EnqueueBytes(name, png, tk))
+                .ContinueWith(_ => Dispatcher.BeginInvoke(new Action(() => { _preparing--; UpdateBusy(); })));
             _lastSentHash = Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(png));
             _lastSentAt = DateTime.Now;
             TabletStatus.Text = "Görsel gönderiliyor";
-            Flash("Görsel gönderiliyor");
         }
 
         /// <summary>Kısayol hedefi: "Otomatik SS" açık cihazlar; hiçbiri açık değilse hepsi (null).</summary>
@@ -1157,9 +1190,11 @@ namespace Tessa
                 cell.MouseLeftButtonUp += (s, e) =>
                 {
                     var d = (DateTime)((Border)s).Tag;
+                    bool sameDay = _dayOpen && d == _calSelected; // açık günün üstüne tekrar basınca kapanır
                     _calSelected = d;
                     if (d.Month != _calMonth.Month || d.Year != _calMonth.Year) _calMonth = new DateTime(d.Year, d.Month, 1);
                     RenderCalendar();
+                    ShowDay(!sameDay);
                 };
                 _calCells[i] = cell; _calNums[i] = num; _calDots[i] = dot;
                 CalGrid.Children.Add(cell);
@@ -1203,6 +1238,197 @@ namespace Tessa
             DayEvents.ItemsSource = list;
             NoEvents.Visibility = list.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             NoEvents.Text = _settings.CalendarUrls.Count == 0 ? "Takvim bağlı değil\nAyarlar'dan bağla" : "Etkinlik yok";
+        }
+
+        // ---------- Sağ panel: sistem bilgisi / gün etkinlikleri ----------
+        void ShowDay(bool open)
+        {
+            if (_dayOpen == open) return;
+            _dayOpen = open;
+            SysCard.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
+            DayCard.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            if (open)
+            {
+                DayCard.Opacity = 0;
+                Fade(DayCard, 1, 160, null);
+            }
+        }
+
+        void Day_Close(object s, RoutedEventArgs e) => ShowDay(false);
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct SysPower { public byte AC, Flag, Percent, Sys; public int Life, Full; }
+        [DllImport("kernel32.dll")] static extern bool GetSystemPowerStatus(out SysPower s);
+
+        void RefreshSystem()
+        {
+            if (_dayOpen) return; // sistem kartı görünmüyorsa uğraşma
+            try
+            {
+                if (GetSystemPowerStatus(out var p))
+                {
+                    string txt; double frac = 0; bool low = false;
+                    if ((p.Flag & 128) != 0) txt = p.AC == 1 ? "Pil yok (fişte)" : "Pil yok";
+                    else if (p.Percent == 255) txt = "Bilinmiyor";
+                    else
+                    {
+                        bool charging = (p.Flag & 8) != 0;
+                        txt = $"%{p.Percent}" + (charging ? " · Şarj oluyor" : p.AC == 1 ? " · Fişte" : " · Pilde");
+                        frac = p.Percent / 100.0;
+                        low = !charging && p.AC != 1 && p.Percent <= 20;
+                    }
+                    if (BatText.Text != txt) BatText.Text = txt;
+                    BatScale.ScaleX = frac;
+                    if (low) BatFill.Background = Brushes.IndianRed;
+                    else BatFill.SetResourceReference(Border.BackgroundProperty, "Accent");
+                }
+            }
+            catch { }
+            if (_sysTick++ % 5 == 0)
+            {
+                _ = RefreshNetAsync();
+                if (!BrightSlider.IsMouseCaptureWithin) _ = LoadBrightnessAsync();
+            }
+        }
+
+        async Task RefreshNetAsync()
+        {
+            string wifi = "Bağlı değil", bt = "Kapalı";
+            try
+            {
+                bool found = false;
+                foreach (var cp in NetworkInformation.GetConnectionProfiles())
+                {
+                    if (cp.IsWlanConnectionProfile && cp.GetNetworkConnectivityLevel() != NetworkConnectivityLevel.None)
+                    {
+                        wifi = cp.WlanConnectionProfileDetails.GetConnectedSsid();
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found)
+                {
+                    var inet = NetworkInformation.GetInternetConnectionProfile();
+                    if (inet != null && !inet.IsWlanConnectionProfile) wifi = "Kablolu bağlantı";
+                }
+            }
+            catch { }
+            try
+            {
+                var radios = await Radio.GetRadiosAsync();
+                foreach (var r in radios)
+                {
+                    if (r.Kind == RadioKind.Bluetooth) bt = r.State == RadioState.On ? "Açık" : "Kapalı";
+                    if (r.Kind == RadioKind.WiFi && r.State == RadioState.Off) wifi = "Kapalı";
+                }
+            }
+            catch { }
+            WifiText.Text = wifi;
+            BtText.Text = bt;
+        }
+
+        // Dizüstü iç ekranı için parlaklık (WMI). Harici monitörlerde desteklenmeyebilir.
+        static int? ReadBrightness()
+        {
+            try
+            {
+                using var s = new System.Management.ManagementObjectSearcher(@"root\wmi", "SELECT CurrentBrightness FROM WmiMonitorBrightness");
+                foreach (System.Management.ManagementObject o in s.Get())
+                    return Convert.ToInt32(o["CurrentBrightness"]);
+            }
+            catch { }
+            return null;
+        }
+
+        static bool WriteBrightness(int v)
+        {
+            try
+            {
+                using var s = new System.Management.ManagementObjectSearcher(@"root\wmi", "SELECT * FROM WmiMonitorBrightnessMethods");
+                foreach (System.Management.ManagementObject o in s.Get())
+                {
+                    o.InvokeMethod("WmiSetBrightness", new object[] { (uint)1, (byte)Math.Clamp(v, 0, 100) });
+                    return true;
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        async Task LoadBrightnessAsync()
+        {
+            var b = await Task.Run(ReadBrightness);
+            _brightLoading = true;
+            if (b == null)
+            {
+                BrightSlider.IsEnabled = false;
+                BrightText.Text = "Yok";
+                BrightSlider.ToolTip = "Bu ekranda parlaklık yazılımla değiştirilemiyor (harici monitör olabilir)";
+            }
+            else
+            {
+                BrightSlider.IsEnabled = true;
+                BrightSlider.Value = b.Value;
+                BrightText.Text = "%" + b.Value;
+            }
+            _brightLoading = false;
+        }
+
+        void Bright_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (_brightLoading || BrightText == null) return;
+            BrightText.Text = "%" + (int)Math.Round(e.NewValue);
+            _brightTimer.Stop();
+            _brightTimer.Start(); // sürüklerken her adımda değil, durunca uygula
+        }
+
+        // ---------- Ses çıkış cihazı seçimi ----------
+        void Out_Click(object s, RoutedEventArgs e)
+        {
+            var devs = _meter.OutputDevices();
+            var menu = new ContextMenu
+            {
+                PlacementTarget = OutBtn,
+                Placement = System.Windows.Controls.Primitives.PlacementMode.Top,
+            };
+            if (devs.Count == 0) menu.Items.Add(new MenuItem { Header = "Çıkış cihazı bulunamadı", IsEnabled = false });
+            foreach (var d in devs)
+            {
+                var id = d.Id;
+                var mi = new MenuItem { Header = d.Name, IsChecked = d.IsDefault };
+                mi.Click += (a, b) =>
+                {
+                    if (_meter.SetDefault(id)) SyncVolume();
+                    else Flash("Değişmedi", 3);
+                };
+                menu.Items.Add(mi);
+            }
+            _outMenu = menu;
+            menu.IsOpen = true;
+        }
+
+        // ---------- Kompakt görünümde "yükleniyor" simgesi ----------
+        void UpdateBusy()
+        {
+            bool busy = _preparing > 0 || _bridge.Snapshot().Any(d => d.Online && d.Pending > 0);
+            if (busy && !_spinning)
+            {
+                _spinning = true;
+                DoneIcon.Visibility = Visibility.Collapsed;
+                Spin.Visibility = Visibility.Visible;
+                SpinRot.BeginAnimation(RotateTransform.AngleProperty,
+                    new DoubleAnimation(0, 360, TimeSpan.FromSeconds(0.9)) { RepeatBehavior = RepeatBehavior.Forever });
+            }
+            else if (!busy && _spinning)
+            {
+                _spinning = false;
+                SpinRot.BeginAnimation(RotateTransform.AngleProperty, null);
+                Spin.Visibility = Visibility.Collapsed;
+                DoneIcon.Visibility = Visibility.Visible; // bitti: kısa süre tik göster
+                _doneUntil = DateTime.Now.AddSeconds(2.5);
+            }
+            if (!_spinning && DoneIcon.Visibility == Visibility.Visible && DateTime.Now > _doneUntil)
+                DoneIcon.Visibility = Visibility.Collapsed;
         }
 
         void Cal_Prev(object s, RoutedEventArgs e) { _calMonth = _calMonth.AddMonths(-1); RenderCalendar(); }
