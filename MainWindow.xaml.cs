@@ -56,7 +56,8 @@ namespace Tessa
         DateTime _lastUpdCheck = DateTime.MinValue;
         Updater.Info _upd;
         readonly Stack<List<(int Idx, string Path)>> _undo = new Stack<List<(int Idx, string Path)>>();
-        class DevCard { public string Token; public TextBlock StatusTb; public CheckBox Auto; public Border Root; }
+        class DevCard { public string Token; public TextBlock StatusTb; public CheckBox Auto; public Border Root; public TextBlock Hint; }
+        readonly HashSet<string> _sel = new HashSet<string>();
         readonly List<DevCard> _cards = new List<DevCard>();
         string _cardsKey = "";
         bool _keepSel;
@@ -651,13 +652,18 @@ namespace Tessa
                 root.SetResourceReference(Border.BackgroundProperty, "AccentSoft");
                 root.SetResourceReference(Border.BorderBrushProperty, "AccentStrong");
                 root.DragEnter += (s, e) => root.SetResourceReference(Border.BackgroundProperty, "AccentStrong");
-                root.DragLeave += (s, e) => root.SetResourceReference(Border.BackgroundProperty, "AccentSoft");
+                root.DragLeave += (s, e) => UpdateSelUi();
+                root.MouseLeftButtonUp += (s, e) =>
+                {
+                    if (_sel.Contains(tok)) _sel.Remove(tok); else _sel.Add(tok);
+                    UpdateSelUi();
+                };
                 root.DragOver += Island_DragOver;
                 root.Drop += async (s, e) =>
                 {
                     e.Handled = true; // rafa eklenmesin
                     _dragOver = false;
-                    root.SetResourceReference(Border.BackgroundProperty, "AccentSoft");
+                    UpdateSelUi();
                     if (e.Data.GetData(DataFormats.FileDrop) is string[] files)
                         await SendToTablet(files, new[] { tok });
                 };
@@ -746,7 +752,9 @@ namespace Tessa
                     Cursor = Cursors.SizeNWSE,
                     Background = Brushes.Transparent,
                     ToolTip = "Sürükleyerek kutunun boyutunu ayarla",
+                    Template = ThumbTemplate(),
                 };
+                thumb.PreviewMouseLeftButtonUp += (s, e) => e.Handled = true; // boyutlandırma seçimi değiştirmesin
                 var grip = new System.Windows.Shapes.Path
                 {
                     Data = Geometry.Parse("M 14,5 L 5,14 M 14,10 L 10,14"),
@@ -779,9 +787,64 @@ namespace Tessa
 
                 root.Child = sp;
                 DevicePanel.Children.Add(root);
-                _cards.Add(new DevCard { Token = tok, StatusTb = status, Auto = auto, Root = root });
+                _cards.Add(new DevCard { Token = tok, StatusTb = status, Auto = auto, Root = root, Hint = hint });
             }
+            _sel.RemoveWhere(t => !list.Any(d => d.Token == t));
+            UpdateSelUi();
         }
+
+        static ControlTemplate ThumbTemplate()
+        {
+            var f = new FrameworkElementFactory(typeof(Border));
+            f.SetValue(Border.BackgroundProperty, Brushes.Transparent);
+            return new ControlTemplate(typeof(System.Windows.Controls.Primitives.Thumb)) { VisualTree = f };
+        }
+
+        /// <summary>Seçili cihaz kartlarını vurgular; Ctrl+V seçili cihazlara gider.</summary>
+        void UpdateSelUi()
+        {
+            foreach (var cd in _cards)
+            {
+                bool on = _sel.Contains(cd.Token);
+                cd.Root.BorderThickness = new Thickness(on ? 3 : 1.5);
+                cd.Root.SetResourceReference(Border.BorderBrushProperty, on ? "Accent" : "AccentStrong");
+                cd.Root.SetResourceReference(Border.BackgroundProperty, "AccentSoft");
+                cd.Hint.Text = on ? "Seçili\nCtrl+V buraya gider" : "Dosyayı\nburaya bırak";
+            }
+            RefreshDevScroll();
+        }
+
+        // ---------- Cihaz alanı: yukarı / aşağı kaydırma düğmeleri ----------
+        void RefreshDevScroll()
+        {
+            bool over = DevScroll.ScrollableHeight > 1;
+            var v = over ? Visibility.Visible : Visibility.Collapsed;
+            DevUp.Visibility = v;
+            DevDown.Visibility = v;
+            DevUp.IsEnabled = DevScroll.VerticalOffset > 1;
+            DevDown.IsEnabled = DevScroll.VerticalOffset < DevScroll.ScrollableHeight - 1;
+        }
+
+        void DevScroll_Changed(object s, ScrollChangedEventArgs e) => RefreshDevScroll();
+
+        void DevStep(int dir)
+        {
+            var tops = new List<double>();
+            foreach (var cd in _cards)
+            {
+                try { tops.Add(cd.Root.TransformToAncestor(DevicePanel).Transform(new Point(0, 0)).Y); } catch { }
+            }
+            tops = tops.Distinct().OrderBy(t => t).ToList();
+            double cur = DevScroll.VerticalOffset;
+            double target = cur;
+            if (dir > 0) { var n = tops.Where(t => t > cur + 2).ToList(); target = n.Count > 0 ? n.First() : DevScroll.ScrollableHeight; }
+            else { var p = tops.Where(t => t < cur - 2).ToList(); target = p.Count > 0 ? p.Last() : 0; }
+            DevScroll.ScrollToVerticalOffset(target);
+        }
+
+        void DevUp_Click(object s, RoutedEventArgs e) => DevStep(-1);
+        void DevDown_Click(object s, RoutedEventArgs e) => DevStep(1);
+
 
         void RenameDevice(string token)
         {
@@ -874,7 +937,11 @@ namespace Tessa
         /// <summary>Kısayol hedefi: "Otomatik SS" açık cihazlar; hiçbiri açık değilse hepsi (null).</summary>
         string[] HotkeyTargets()
         {
-            var on = _bridge.Snapshot().Where(d => d.AutoSend).Select(d => d.Token).ToArray();
+            var snap = _bridge.Snapshot();
+            // Kartına tıklayıp seçtiğin cihazlar önceliklidir
+            var chosen = snap.Where(d => _sel.Contains(d.Token)).Select(d => d.Token).ToArray();
+            if (chosen.Length > 0) return chosen;
+            var on = snap.Where(d => d.AutoSend).Select(d => d.Token).ToArray();
             return on.Length > 0 ? on : null;
         }
 
