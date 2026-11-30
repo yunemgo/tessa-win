@@ -270,6 +270,24 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <Style x:Key="FlatRow" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="b" Background="Transparent" CornerRadius="8" Padding="0,2">
+                            <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="{DynamicResource BtnBg}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <Grid>
@@ -412,21 +430,33 @@
                             <!-- Sistem: Wi-Fi, Bluetooth, pil, parlaklık -->
                             <Border x:Name="SysCard" Grid.Column="4" Style="{StaticResource Card}" Padding="12,10">
                                 <StackPanel VerticalAlignment="Center">
-                                    <DockPanel Margin="0,0,0,10">
-                                        <TextBlock DockPanel.Dock="Left" Text="&#xE701;" FontFamily="{StaticResource Icons}" FontSize="16"
-                                                   Foreground="{DynamicResource Accent}" Width="26" VerticalAlignment="Center"/>
-                                        <StackPanel>
-                                            <TextBlock Text="Wi-Fi" FontSize="10" Foreground="{DynamicResource SubFg}"/>
-                                            <TextBlock x:Name="WifiText" Text="..." FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                                        </StackPanel>
+                                    <DockPanel Margin="0,0,0,8">
+                                        <CheckBox x:Name="WifiToggle" DockPanel.Dock="Right" Style="{StaticResource Toggle}" VerticalAlignment="Center"
+                                                  Click="WifiToggle_Click" ToolTip="Wi-Fi aç / kapat" Margin="4,0,0,0"/>
+                                        <Button x:Name="WifiBtn" Style="{StaticResource FlatRow}" Click="Wifi_Click" ToolTip="Listeyi aç">
+                                            <DockPanel>
+                                                <TextBlock DockPanel.Dock="Left" Text="&#xE701;" FontFamily="{StaticResource Icons}" FontSize="16"
+                                                           Foreground="{DynamicResource Accent}" Width="26" VerticalAlignment="Center"/>
+                                                <StackPanel>
+                                                    <TextBlock Text="Wi-Fi" FontSize="10" Foreground="{DynamicResource SubFg}"/>
+                                                    <TextBlock x:Name="WifiText" Text="..." FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Button>
                                     </DockPanel>
-                                    <DockPanel Margin="0,0,0,10">
-                                        <TextBlock DockPanel.Dock="Left" Text="&#xE702;" FontFamily="{StaticResource Icons}" FontSize="16"
-                                                   Foreground="{DynamicResource Accent}" Width="26" VerticalAlignment="Center"/>
-                                        <StackPanel>
-                                            <TextBlock Text="Bluetooth" FontSize="10" Foreground="{DynamicResource SubFg}"/>
-                                            <TextBlock x:Name="BtText" Text="..." FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                                        </StackPanel>
+                                    <DockPanel Margin="0,0,0,8">
+                                        <CheckBox x:Name="BtToggle" DockPanel.Dock="Right" Style="{StaticResource Toggle}" VerticalAlignment="Center"
+                                                  Click="BtToggle_Click" ToolTip="Bluetooth aç / kapat" Margin="4,0,0,0"/>
+                                        <Button x:Name="BtBtn" Style="{StaticResource FlatRow}" Click="Bt_Click" ToolTip="Listeyi aç">
+                                            <DockPanel>
+                                                <TextBlock DockPanel.Dock="Left" Text="&#xE702;" FontFamily="{StaticResource Icons}" FontSize="16"
+                                                           Foreground="{DynamicResource Accent}" Width="26" VerticalAlignment="Center"/>
+                                                <StackPanel>
+                                                    <TextBlock Text="Bluetooth" FontSize="10" Foreground="{DynamicResource SubFg}"/>
+                                                    <TextBlock x:Name="BtText" Text="..." FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Button>
                                     </DockPanel>
                                     <DockPanel Margin="0,0,0,10">
                                         <TextBlock DockPanel.Dock="Left" Text="&#xE83F;" FontFamily="{StaticResource Icons}" FontSize="16"
@@ -496,16 +526,37 @@
                         <!-- ===================== RAF ===================== -->
                         <Grid x:Name="PageShelf" Visibility="Collapsed">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition/>
+                                <ColumnDefinition MinWidth="160"/>
                                 <ColumnDefinition Width="10"/>
-                                <ColumnDefinition Width="332"/>
+                                <ColumnDefinition x:Name="DevCol" Width="332" MinWidth="110"/>
                             </Grid.ColumnDefinitions>
+                            <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                          ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" Cursor="SizeWE"
+                                          DragCompleted="Split_Done" ToolTip="Sürükleyerek raf ve cihaz alanının boyutunu ayarla">
+                                <GridSplitter.Template>
+                                    <ControlTemplate TargetType="GridSplitter">
+                                        <Border Background="Transparent">
+                                            <Border Width="3" Height="44" CornerRadius="1.5" Background="{DynamicResource SubFg}" Opacity="0.5"
+                                                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                    </ControlTemplate>
+                                </GridSplitter.Template>
+                            </GridSplitter>
                             <Border Style="{StaticResource Card}" Padding="8">
                                 <Grid>
-                                    <TextBlock x:Name="ShelfHint" TextAlignment="Center" Foreground="{DynamicResource SubFg}" FontSize="12"
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition/>
+                                    </Grid.RowDefinitions>
+                                    <DockPanel Margin="2,0,2,6">
+                                        <Button x:Name="ViewBtn" DockPanel.Dock="Right" Style="{StaticResource PillBtn}" Click="ShelfView_Click"
+                                                Content="Büyük simge" ToolTip="Görünümü değiştir: büyük simge / küçük simge / liste"/>
+                                        <TextBlock Text="Raf" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource SubFg}" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                    <TextBlock x:Name="ShelfHint" Grid.Row="1" TextAlignment="Center" Foreground="{DynamicResource SubFg}" FontSize="12"
                                                HorizontalAlignment="Center" VerticalAlignment="Center"
                                                Text="Dosya veya klasörü adaya sürükle&#x0a;Çift tıkla: aç · Sağ tık: seçenekler"/>
-                                    <ListBox x:Name="ShelfList" Background="Transparent" BorderThickness="0"
+                                    <ListBox x:Name="ShelfList" Grid.Row="1" Background="Transparent" BorderThickness="0"
                                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                              ScrollViewer.VerticalScrollBarVisibility="Hidden"
                                              SelectionMode="Extended"
@@ -514,11 +565,31 @@
                                              PreviewMouseLeftButtonUp="Shelf_PreviewUp"
                                              PreviewMouseRightButtonDown="Shelf_PreviewRightDown"
                                              PreviewMouseMove="Shelf_PreviewMove">
-                                        <ListBox.ItemsPanel>
-                                            <ItemsPanelTemplate>
-                                                <WrapPanel/>
-                                            </ItemsPanelTemplate>
-                                        </ListBox.ItemsPanel>
+                                        <ListBox.Resources>
+                                            <ItemsPanelTemplate x:Key="PanWrap"><WrapPanel/></ItemsPanelTemplate>
+                                            <ItemsPanelTemplate x:Key="PanStack"><StackPanel/></ItemsPanelTemplate>
+                                            <DataTemplate x:Key="TplBig">
+                                                <StackPanel Width="74" ToolTip="{Binding Path}">
+                                                    <Image Source="{Binding Icon}" Width="40" Height="40" Stretch="Uniform"/>
+                                                    <TextBlock Text="{Binding Name}" FontSize="11" Foreground="{DynamicResource Fg}" TextAlignment="Center"
+                                                               TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="30" Margin="0,4,0,0"/>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                            <DataTemplate x:Key="TplSmall">
+                                                <StackPanel Width="54" ToolTip="{Binding Path}">
+                                                    <Image Source="{Binding Icon}" Width="24" Height="24" Stretch="Uniform"/>
+                                                    <TextBlock Text="{Binding Name}" FontSize="10" Foreground="{DynamicResource Fg}" TextAlignment="Center"
+                                                               TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                            <DataTemplate x:Key="TplList">
+                                                <DockPanel ToolTip="{Binding Path}" LastChildFill="True">
+                                                    <Image DockPanel.Dock="Left" Source="{Binding Icon}" Width="20" Height="20" Stretch="Uniform"/>
+                                                    <TextBlock Text="{Binding Name}" FontSize="12" Foreground="{DynamicResource Fg}"
+                                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                                                </DockPanel>
+                                            </DataTemplate>
+                                        </ListBox.Resources>
                                         <ListBox.ItemContainerStyle>
                                             <Style TargetType="ListBoxItem">
                                                 <Setter Property="Template">
@@ -540,15 +611,6 @@
                                                 </Setter>
                                             </Style>
                                         </ListBox.ItemContainerStyle>
-                                        <ListBox.ItemTemplate>
-                                            <DataTemplate>
-                                                <StackPanel Width="74" ToolTip="{Binding Path}">
-                                                    <Image Source="{Binding Icon}" Width="40" Height="40" Stretch="Uniform"/>
-                                                    <TextBlock Text="{Binding Name}" FontSize="11" Foreground="{DynamicResource Fg}" TextAlignment="Center"
-                                                               TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="30" Margin="0,4,0,0"/>
-                                                </StackPanel>
-                                            </DataTemplate>
-                                        </ListBox.ItemTemplate>
                                         <ListBox.ContextMenu>
                                             <ContextMenu x:Name="ShelfMenu" Opened="ShelfMenu_Opened">
                                                 <MenuItem Header="Aç" Click="Shelf_Open"/>

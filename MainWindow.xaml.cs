@@ -13,6 +13,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using Windows.Devices.Radios;
+using Windows.Devices.WiFi;
 using Windows.Networking.Connectivity;
 
 namespace Tessa
@@ -55,7 +56,7 @@ namespace Tessa
         DateTime _lastUpdCheck = DateTime.MinValue;
         Updater.Info _upd;
         readonly Stack<List<(int Idx, string Path)>> _undo = new Stack<List<(int Idx, string Path)>>();
-        class DevCard { public string Token; public TextBlock StatusTb; public CheckBox Auto; }
+        class DevCard { public string Token; public TextBlock StatusTb; public CheckBox Auto; public Border Root; }
         readonly List<DevCard> _cards = new List<DevCard>();
         string _cardsKey = "";
         bool _keepSel;
@@ -88,6 +89,8 @@ namespace Tessa
             SetupBridge();
 
             ShelfList.ItemsSource = _shelf;
+            DevCol.Width = new GridLength(Math.Max(110, _settings.DevColWidth));
+            ApplyShelfView();
             foreach (var p in _settings.Shelf) AddToShelf(p, save: false);
             UpdateShelfHint();
 
@@ -642,7 +645,6 @@ namespace Tessa
                     CornerRadius = new CornerRadius(16),
                     BorderThickness = new Thickness(1.5),
                     Padding = new Thickness(10, 8, 10, 8),
-                    Width = 152,
                     Margin = new Thickness(0, 0, 8, 8),
                     AllowDrop = true,
                 };
@@ -660,7 +662,15 @@ namespace Tessa
                         await SendToTablet(files, new[] { tok });
                 };
 
-                var sp = new StackPanel();
+                var pd = _settings.Devices.FirstOrDefault(z => z.Token == tok);
+                root.Width = Math.Clamp(pd?.W ?? 150, 100, 420);
+                root.Height = Math.Clamp(pd?.H ?? 170, 90, 420);
+
+                var content = new Grid();
+                content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+                content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
                 var head = new DockPanel();
                 var edit = new Button { Content = "\uE70F", FontFamily = icons, FontSize = 11, Margin = new Thickness(4, 0, 0, 0), ToolTip = "Adı değiştir" };
@@ -677,21 +687,43 @@ namespace Tessa
                     TextTrimming = TextTrimming.CharacterEllipsis,
                     VerticalAlignment = VerticalAlignment.Center,
                 });
-                sp.Children.Add(head);
+                content.Children.Add(head);
 
                 var status = new TextBlock { FontSize = 10, Margin = new Thickness(0, 2, 0, 0), Text = d.Online ? "Bağlı" : "Bekleniyor" };
                 status.SetResourceReference(TextBlock.ForegroundProperty, "SubFg");
-                sp.Children.Add(status);
+                Grid.SetRow(status, 1);
+                content.Children.Add(status);
 
-                var hint = new TextBlock { FontSize = 10, Text = "Dosyayı buraya bırak" };
+                // Bırakma alanı: kartın boş kalan tüm yerini doldurur
+                var zone = new Grid { Margin = new Thickness(0, 6, 0, 6) };
+                var rect = new System.Windows.Shapes.Rectangle
+                {
+                    RadiusX = 10,
+                    RadiusY = 10,
+                    StrokeThickness = 1.2,
+                    StrokeDashArray = new DoubleCollection { 3, 3 },
+                    Fill = Brushes.Transparent,
+                };
+                rect.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "AccentStrong");
+                zone.Children.Add(rect);
+                var hint = new TextBlock
+                {
+                    Text = "Dosyayı\nburaya bırak",
+                    FontSize = 10,
+                    TextAlignment = TextAlignment.Center,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    IsHitTestVisible = false,
+                };
                 hint.SetResourceReference(TextBlock.ForegroundProperty, "SubFg");
-                sp.Children.Add(hint);
+                zone.Children.Add(hint);
+                Grid.SetRow(zone, 2);
+                content.Children.Add(zone);
 
                 var auto = new CheckBox
                 {
                     Content = "Otomatik SS",
                     IsChecked = d.AutoSend,
-                    Margin = new Thickness(0, 6, 0, 0),
                     ToolTip = "Açıkken Win+Shift+S ile aldığın ekran görüntüsü bu cihaza kendiliğinden gider",
                 };
                 auto.SetResourceReference(FrameworkElement.StyleProperty, "Toggle");
@@ -700,22 +732,54 @@ namespace Tessa
                     _bridge.SetAuto(tok, auto.IsChecked == true);
                     Flash(auto.IsChecked == true ? "Otomatik SS açık: " + d.Name : "Otomatik SS kapalı: " + d.Name, 3);
                 };
-                sp.Children.Add(auto);
+                Grid.SetRow(auto, 3);
+                content.Children.Add(auto);
 
-                var paste = new Button
+                // Sağ alt köşeden sürükleyerek boyut ayarı (genişlik ve yükseklik ayrı ayrı)
+                var thumb = new System.Windows.Controls.Primitives.Thumb
                 {
-                    Content = "Panodan gönder",
-                    Margin = new Thickness(0, 6, 0, 0),
-                    HorizontalAlignment = HorizontalAlignment.Left,
-                    ToolTip = "Panodaki görseli ya da kopyalanan dosyayı yalnızca bu cihaza gönderir",
+                    Width = 18,
+                    Height = 18,
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    VerticalAlignment = VerticalAlignment.Bottom,
+                    Margin = new Thickness(0, 0, -6, -4),
+                    Cursor = Cursors.SizeNWSE,
+                    Background = Brushes.Transparent,
+                    ToolTip = "Sürükleyerek kutunun boyutunu ayarla",
                 };
-                paste.SetResourceReference(FrameworkElement.StyleProperty, "AccentBtn");
-                paste.Click += (s, e) => PasteToTablet(new[] { tok });
-                sp.Children.Add(paste);
+                var grip = new System.Windows.Shapes.Path
+                {
+                    Data = Geometry.Parse("M 14,5 L 5,14 M 14,10 L 10,14"),
+                    StrokeThickness = 1.6,
+                    StrokeStartLineCap = PenLineCap.Round,
+                    StrokeEndLineCap = PenLineCap.Round,
+                    IsHitTestVisible = false,
+                    Width = 18,
+                    Height = 18,
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    VerticalAlignment = VerticalAlignment.Bottom,
+                    Margin = new Thickness(0, 0, -6, -4),
+                    Opacity = 0.7,
+                };
+                grip.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "SubFg");
+                thumb.DragDelta += (s, e) =>
+                {
+                    root.Width = Math.Clamp(root.Width + e.HorizontalChange, 100, 420);
+                    root.Height = Math.Clamp(root.Height + e.VerticalChange, 90, 420);
+                };
+                thumb.DragCompleted += (s, e) =>
+                {
+                    var p = _settings.Devices.FirstOrDefault(z => z.Token == tok);
+                    if (p != null) { p.W = root.Width; p.H = root.Height; _settings.Save(); }
+                };
+                var sp = new Grid();
+                sp.Children.Add(content);
+                sp.Children.Add(grip);
+                sp.Children.Add(thumb);
 
                 root.Child = sp;
                 DevicePanel.Children.Add(root);
-                _cards.Add(new DevCard { Token = tok, StatusTb = status, Auto = auto });
+                _cards.Add(new DevCard { Token = tok, StatusTb = status, Auto = auto, Root = root });
             }
         }
 
@@ -1291,9 +1355,13 @@ namespace Tessa
             }
         }
 
+        string _ssid = "";
+
         async Task RefreshNetAsync()
         {
             string wifi = "Bağlı değil", bt = "Kapalı";
+            bool wifiOn = true, btOn = false;
+            _ssid = "";
             try
             {
                 bool found = false;
@@ -1302,6 +1370,7 @@ namespace Tessa
                     if (cp.IsWlanConnectionProfile && cp.GetNetworkConnectivityLevel() != NetworkConnectivityLevel.None)
                     {
                         wifi = cp.WlanConnectionProfileDetails.GetConnectedSsid();
+                        _ssid = wifi;
                         found = true;
                         break;
                     }
@@ -1318,13 +1387,198 @@ namespace Tessa
                 var radios = await Radio.GetRadiosAsync();
                 foreach (var r in radios)
                 {
-                    if (r.Kind == RadioKind.Bluetooth) bt = r.State == RadioState.On ? "Açık" : "Kapalı";
-                    if (r.Kind == RadioKind.WiFi && r.State == RadioState.Off) wifi = "Kapalı";
+                    if (r.Kind == RadioKind.Bluetooth) { btOn = r.State == RadioState.On; bt = btOn ? "Açık" : "Kapalı"; }
+                    if (r.Kind == RadioKind.WiFi && r.State == RadioState.Off) { wifiOn = false; wifi = "Kapalı"; }
                 }
             }
             catch { }
             WifiText.Text = wifi;
             BtText.Text = bt;
+            WifiToggle.IsChecked = wifiOn;
+            BtToggle.IsChecked = btOn;
+        }
+
+        async Task SetRadioAsync(RadioKind kind, bool on)
+        {
+            try
+            {
+                var st = await Radio.RequestAccessAsync();
+                if (st != RadioAccessStatus.Allowed) { Flash("İzin verilmedi", 3); await RefreshNetAsync(); return; }
+                foreach (var r in await Radio.GetRadiosAsync())
+                    if (r.Kind == kind) await r.SetStateAsync(on ? RadioState.On : RadioState.Off);
+            }
+            catch { Flash("Değiştirilemedi", 3); }
+            await Task.Delay(400);
+            await RefreshNetAsync();
+        }
+
+        async void WifiToggle_Click(object s, RoutedEventArgs e) => await SetRadioAsync(RadioKind.WiFi, WifiToggle.IsChecked == true);
+        async void BtToggle_Click(object s, RoutedEventArgs e) => await SetRadioAsync(RadioKind.Bluetooth, BtToggle.IsChecked == true);
+
+        ContextMenu OpenListMenu(FrameworkElement target, string loading)
+        {
+            var menu = new ContextMenu
+            {
+                PlacementTarget = target,
+                Placement = System.Windows.Controls.Primitives.PlacementMode.Left,
+                MaxHeight = 320,
+            };
+            menu.Items.Add(new MenuItem { Header = loading, IsEnabled = false });
+            _outMenu = menu;
+            menu.IsOpen = true;
+            return menu;
+        }
+
+        static void OpenSettingsPage(string uri)
+        {
+            try { Process.Start(new ProcessStartInfo(uri) { UseShellExecute = true }); } catch { }
+        }
+
+        async void Wifi_Click(object s, RoutedEventArgs e)
+        {
+            var menu = OpenListMenu(WifiBtn, "Ağlar taranıyor...");
+            var items = new List<object>();
+            try
+            {
+                if (WifiToggle.IsChecked != true) throw new InvalidOperationException("Wi-Fi kapalı");
+                var acc = await WiFiAdapter.RequestAccessAsync();
+                if (acc != WiFiAccessStatus.Allowed) throw new InvalidOperationException("İzin yok");
+                var ads = await WiFiAdapter.FindAllAdaptersAsync();
+                var ad = ads.FirstOrDefault();
+                if (ad == null) throw new InvalidOperationException("Wi-Fi adaptörü yok");
+                await ad.ScanAsync();
+                var nets = ad.NetworkReport.AvailableNetworks
+                    .Where(n => !string.IsNullOrEmpty(n.Ssid))
+                    .GroupBy(n => n.Ssid)
+                    .Select(g => g.OrderByDescending(n => n.SignalBars).First())
+                    .OrderByDescending(n => n.SignalBars)
+                    .Take(14)
+                    .ToList();
+                foreach (var n in nets)
+                {
+                    var net = n;
+                    bool secure = net.SecuritySettings.NetworkAuthenticationType != NetworkAuthenticationType.Open80211;
+                    var mi = new MenuItem
+                    {
+                        Header = net.Ssid + (secure ? "  (şifreli)" : ""),
+                        IsChecked = net.Ssid == _ssid,
+                    };
+                    mi.Click += async (a, b) =>
+                    {
+                        Flash("Bağlanıyor", 3);
+                        bool ok = false;
+                        try
+                        {
+                            var r = await ad.ConnectAsync(net, WiFiReconnectionKind.Automatic);
+                            ok = r.ConnectionStatus == WiFiConnectionStatus.Success;
+                        }
+                        catch { }
+                        if (ok) Flash("Bağlandı", 3);
+                        else
+                        {
+                            Flash("Bağlanamadı", 3);
+                            if (secure) OpenSettingsPage("ms-settings:network-wifi");
+                        }
+                        await Task.Delay(1500);
+                        await RefreshNetAsync();
+                    };
+                    items.Add(mi);
+                }
+                if (items.Count == 0) items.Add(new MenuItem { Header = "Ağ bulunamadı", IsEnabled = false });
+            }
+            catch (Exception ex)
+            {
+                items.Clear();
+                items.Add(new MenuItem { Header = ex.Message, IsEnabled = false });
+            }
+            var all = new MenuItem { Header = "Wi-Fi ayarlarını aç" };
+            all.Click += (a, b) => OpenSettingsPage("ms-settings:network-wifi");
+            menu.Items.Clear();
+            foreach (var it in items) menu.Items.Add(it);
+            menu.Items.Add(new Separator());
+            menu.Items.Add(all);
+        }
+
+        async void Bt_Click(object s, RoutedEventArgs e)
+        {
+            var menu = OpenListMenu(BtBtn, "Cihazlar aranıyor...");
+            var items = new List<object>();
+            try
+            {
+                if (BtToggle.IsChecked != true) throw new InvalidOperationException("Bluetooth kapalı");
+                var infos = await Windows.Devices.Enumeration.DeviceInformation.FindAllAsync(
+                    Windows.Devices.Bluetooth.BluetoothDevice.GetDeviceSelectorFromPairingState(true));
+                foreach (var info in infos.OrderBy(i => i.Name))
+                {
+                    var id = info.Id;
+                    var name = info.Name;
+                    bool conn = false;
+                    try
+                    {
+                        using var bd = await Windows.Devices.Bluetooth.BluetoothDevice.FromIdAsync(id);
+                        conn = bd != null && bd.ConnectionStatus == Windows.Devices.Bluetooth.BluetoothConnectionStatus.Connected;
+                    }
+                    catch { }
+                    var mi = new MenuItem { Header = name + (conn ? "  (bağlı)" : ""), IsChecked = conn };
+                    mi.Click += async (a, b) =>
+                    {
+                        if (conn) { Flash("Zaten bağlı", 3); return; }
+                        Flash("Bağlanıyor", 3);
+                        bool ok = false;
+                        try
+                        {
+                            using (var bd = await Windows.Devices.Bluetooth.BluetoothDevice.FromIdAsync(id))
+                                if (bd != null)
+                                    await bd.GetRfcommServicesAsync(Windows.Devices.Bluetooth.BluetoothCacheMode.Uncached);
+                            await Task.Delay(2500);
+                            using var b2 = await Windows.Devices.Bluetooth.BluetoothDevice.FromIdAsync(id);
+                            ok = b2 != null && b2.ConnectionStatus == Windows.Devices.Bluetooth.BluetoothConnectionStatus.Connected;
+                        }
+                        catch { }
+                        if (ok) Flash("Bağlandı", 3);
+                        else
+                        {
+                            Flash("Windows'tan bağla", 4);
+                            OpenSettingsPage("ms-settings:bluetooth");
+                        }
+                    };
+                    items.Add(mi);
+                }
+                if (items.Count == 0) items.Add(new MenuItem { Header = "Eşleşmiş cihaz yok", IsEnabled = false });
+            }
+            catch (Exception ex)
+            {
+                items.Clear();
+                items.Add(new MenuItem { Header = ex.Message, IsEnabled = false });
+            }
+            var all = new MenuItem { Header = "Bluetooth ayarlarını aç" };
+            all.Click += (a, b) => OpenSettingsPage("ms-settings:bluetooth");
+            menu.Items.Clear();
+            foreach (var it in items) menu.Items.Add(it);
+            menu.Items.Add(new Separator());
+            menu.Items.Add(all);
+        }
+
+        // ---------- Raf: görünüm ve bölme ----------
+        void ApplyShelfView()
+        {
+            string m = _settings.ShelfView;
+            ShelfList.ItemTemplate = (DataTemplate)ShelfList.FindResource(m == "List" ? "TplList" : m == "Small" ? "TplSmall" : "TplBig");
+            ShelfList.ItemsPanel = (ItemsPanelTemplate)ShelfList.FindResource(m == "List" ? "PanStack" : "PanWrap");
+            ViewBtn.Content = m == "List" ? "Liste" : m == "Small" ? "Küçük simge" : "Büyük simge";
+        }
+
+        void ShelfView_Click(object s, RoutedEventArgs e)
+        {
+            _settings.ShelfView = _settings.ShelfView == "Big" ? "Small" : _settings.ShelfView == "Small" ? "List" : "Big";
+            _settings.Save();
+            ApplyShelfView();
+        }
+
+        void Split_Done(object s, System.Windows.Controls.Primitives.DragCompletedEventArgs e)
+        {
+            _settings.DevColWidth = DevCol.ActualWidth;
+            _settings.Save();
         }
 
         // Dizüstü iç ekranı için parlaklık (WMI). Harici monitörlerde desteklenmeyebilir.

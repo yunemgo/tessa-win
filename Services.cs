@@ -16,6 +16,9 @@ namespace Tessa
         public string Name { get; set; } = "";
         /// <summary>Panoya düşen ekran görüntüsü bu cihaza otomatik gitsin mi?</summary>
         public bool AutoSend { get; set; } = false;
+        /// <summary>Raf sekmesindeki cihaz kartının boyutu (kullanıcı köşeden sürükleyerek ayarlar).</summary>
+        public double W { get; set; } = 150;
+        public double H { get; set; } = 170;
     }
 
     // ---------------- Ayarlar ----------------
@@ -32,6 +35,10 @@ namespace Tessa
         public string InboxPath { get; set; } =
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "OneDrive", "Masaüstü", "3-1", "tessa");
         public string Theme { get; set; } = "Lavanta";
+        /// <summary>Raf görünümü: Big, Small, List.</summary>
+        public string ShelfView { get; set; } = "Big";
+        /// <summary>Raf sekmesinde cihazlar sütununun genişliği.</summary>
+        public double DevColWidth { get; set; } = 332;
         /// <summary>Eşleşmiş cihazlar (tablet, telefon...). Her birinin kendi gizli anahtarı var.</summary>
         public List<PairedDevice> Devices { get; set; } = new List<PairedDevice>();
         /// <summary>Panoya kopyalanan görüntüyü (Win+Shift+S vb.) otomatik tablete gönder.</summary>
