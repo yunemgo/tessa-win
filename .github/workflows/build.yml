@@ -21,8 +21,23 @@ jobs:
           dotnet-version: 8.0.x
       # Tessa.csproj: SelfContained + PublishSingleFile (kullanici .NET kurmak zorunda degil)
       - run: dotnet publish Tessa.csproj -c Release -p:Version=1.0.${{ github.run_number }} -o publish
+      # Surum notu: CHANGELOG.md'deki "## v<numara> ..." bolumu; yoksa son commit mesaji
+      - name: Surum notunu hazirla
+        shell: bash
+        run: |
+          V="v${{ github.run_number }}"
+          rm -f notes.md
+          if [ -f CHANGELOG.md ]; then
+            tr -d '\r' < CHANGELOG.md | awk -v v="$V" '/^## /{ if (f) exit; if ($2 == v) { f = 1; next } } f' | sed -e '/./,$!d' > notes.md
+          fi
+          if ! grep -q '[^[:space:]]' notes.md 2>/dev/null; then
+            echo "CHANGELOG.md'de $V bolumu yok, commit mesaji kullaniliyor"
+            git log -1 --format=%B | tr -d '\r' | grep -v '^Co-Authored-By:' | sed -e 's/ *\[skip ci\]//g' > notes.md
+          fi
+          cat notes.md
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ github.run_number }}
           name: Tessa Win ${{ github.run_number }}
+          body_path: notes.md
           files: publish/Tessa-Win.exe

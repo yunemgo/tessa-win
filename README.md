@@ -1,5 +1,8 @@
 # Tessa Win
 
+[![Son sürüm](https://img.shields.io/github/v/release/yunemgo/tessa-win?label=Son%20s%C3%BCr%C3%BCm)](https://github.com/yunemgo/tessa-win/releases/latest)
+· [Değişiklik notları (CHANGELOG)](CHANGELOG.md)
+
 > **English summary:** Tessa Win is a small "dynamic island" for Windows 10/11 that sits at the top of the screen:
 > a file shelf, calendar, media controls, timers and quick toggles. It also sends files wirelessly between your PC
 > and Android devices running [Tessa Phone](https://github.com/yunemgo/tessa-phone), over your local network only

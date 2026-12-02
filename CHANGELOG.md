@@ -1,0 +1,75 @@
+# Tessa Win değişiklik notları
+
+En yeni sürüm en üstte. Tessa açıksa güncellemek için: adaya sağ tıkla > Ayarlar > Güncelle.
+Tüm sürümler: [Releases](https://github.com/yunemgo/tessa-win/releases)
+
+## v18 (2026-12-03)
+- Tam ekranda iki aşamalı açılma: imleç üst ortaya gelince önce küçük ada görünür, biraz bekleyince tam açılır.
+
+## v17 (2026-12-03)
+- Ada artık büyütülmüş pencerelerin (Chrome, Claude) ve masaüstünün altında kaybolmuyor, hep üstte kalıyor.
+- Ada sadece gerçek tam ekranda (video, oyun, F11) gizleniyor.
+- Tam ekrandayken gelen dosyalar sessizce kaydediliyor, çıkınca "X dosya geldi" özeti çıkıyor.
+- Açılışta "Tessa açıldı" bildirimi. Zaten açıkken tekrar açılırsa ikinci kopya açılmıyor, ada "Tessa açık" yazıyor.
+
+## v16 (2026-12-02)
+- Medya çalarken saat sola kayıp soluklaşıyor, ses barları ortaya geliyor. Medya durunca eski haline dönüyor.
+
+## v15 (2026-12-02)
+- Ayarlar'daki eşleşme "Sıfırla" butonuna onay penceresi eklendi (varsayılan: Vazgeç).
+
+## v14 (2026-12-02)
+- İlk açılış kurulum sihirbazı: güvenlik duvarı, ağ türü, gelen klasörü, otomatik başlatma, telefon eşleştirme.
+- Ayarlar'dan "Kurulum sihirbazını yeniden aç".
+- Eski bir sürümü gösteren "Windows ile başlat" kaydı otomatik düzeltiliyor.
+
+## v13 (2026-12-02)
+- Yeni kullanıcılarda varsayılan gelen klasörü Belgeler\Tessa (mevcut ayarlar korunuyor).
+- MIT lisansı ve hata bildirimi formu.
+- Sadece doküman değişen güncellemeler artık yeni sürüm çıkarmıyor.
+
+## v12 (2026-12-02)
+- Güncelleyici yavaş bağlantıda yarıda kalmıyor; kaldığı yerden devam ediyor, daha açık hata mesajları veriyor.
+
+## v11 (2026-12-02)
+- Word, PowerPoint ve Excel dosyaları gönderilmeden önce PDF'e çevrilebiliyor. Çeviri başarısız olursa orijinali gidiyor.
+
+## v10 (2026-12-02)
+- Ayarlar sayfası kaydırılabiliyor, parmak izi kopyalanabiliyor.
+- Ctrl+Alt+S ve Ctrl+Alt+V gizli adayı da geri getiriyor.
+
+## v9 (2026-12-02)
+- Sistem tepsisi simgesi ve Başlat menüsü kısayolu.
+
+## v8 (2026-12-02)
+- Uygulamanın simgesi ve adı artık "Tessa" (pencere, görev yöneticisi ve exe dosyası).
+
+## v7 (2026-12-02)
+- Telefonla aktarım artık şifreli (TLS). Bağlantının doğru PC'ye gittiği parmak iziyle doğrulanıyor.
+- Tek dosya exe: çalıştırmak için ayrıca .NET kurmak gerekmiyor.
+
+## v6 (2026-11-30)
+- 100 MB ve üstü aktarımlarda cihaz kartında ilerleme çubuğu, bitince "Gönderim tamamlandı".
+
+## v5 (2026-11-30)
+- Çok cihaz varsa cihaz kartları kaydırılabiliyor, önceki/sonraki cihaz butonları eklendi.
+
+## v4 (2026-11-30)
+- Wi-Fi ve Bluetooth adadan açılıp kapatılabiliyor, listeden ağa veya cihaza bağlanılabiliyor.
+- Raf ve cihaz alanının boyutu sürükleyerek ayarlanabiliyor.
+- Raf görünümü değiştirilebiliyor: büyük simge, küçük simge, liste.
+
+## v3 (2026-11-30)
+- Sistem paneli: Wi-Fi, Bluetooth, pil ve ekran parlaklığı.
+- Ses çıkışı seçimi (hoparlör, kulaklık).
+- Takvimde bir güne tıklayınca o günün etkinlikleri.
+
+## v2 (2026-11-30)
+- Eşleşmiş her telefon/tablet için ayrı kart: adı değiştirilebiliyor, "Otomatik SS" seçeneği var.
+- Raftaki dosyalar istenen cihaza gönderilebiliyor.
+- Raftan kaldırma ve Ctrl+Z ile geri alma.
+
+## v1 (2026-11-30)
+- İlk sürüm: ekranın üst ortasında duran ada; dosya rafı, takvim, medya kontrolü, zamanlayıcı ve kapatma zamanlayıcısı.
+- Telefon/tabletle kablosuz dosya aktarımı (6 haneli kodla eşleşme).
+- Uygulama içinden güncelleme.
