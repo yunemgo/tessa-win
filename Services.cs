@@ -24,7 +24,7 @@ namespace Tessa
     // ---------------- Ayarlar ----------------
     public class Settings
     {
-        public static readonly string Dir =
+        public static readonly string Dir = DevMode.On ? DevMode.Dir :
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Tessa");
         static string FilePath => Path.Combine(Dir, "settings.json");
 
@@ -52,6 +52,13 @@ namespace Tessa
         public bool AutoClipboard { get; set; } = false;
         public List<string> CalendarUrls { get; set; } = new List<string>();
         public List<string> Shelf { get; set; } = new List<string>();
+        /// <summary>İlk açılış sihirbazı bitti ya da kapatıldı. Eski ayar dosyasında yoksa ve eşleşmiş cihaz varsa
+        /// (mevcut kullanıcı) Load bunu true yapar: sihirbaz sadece yeni kullanıcıya çıkar.</summary>
+        public bool WizardDone { get; set; } = false;
+
+        /// <summary>Sihirbaz kendiliğinden açılsın mı (Ayarlar'daki buton bunu sormaz).</summary>
+        [System.Text.Json.Serialization.JsonIgnore]
+        public bool NeedsWizard => !WizardDone && Devices.Count == 0;
 
         public static Settings Load()
         {
@@ -59,7 +66,7 @@ namespace Tessa
             {
                 // Eski "Yuzey" adından taşı (tema, takvim, raf korunur)
                 var old = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Yuzey", "settings.json");
-                if (!File.Exists(FilePath) && File.Exists(old))
+                if (!DevMode.On && !File.Exists(FilePath) && File.Exists(old))
                 {
                     Directory.CreateDirectory(Dir);
                     File.Copy(old, FilePath);
@@ -74,6 +81,9 @@ namespace Tessa
                         using var doc = JsonDocument.Parse(json);
                         if (!doc.RootElement.TryGetProperty(nameof(InboxPath), out _) && Directory.Exists(LegacyInbox))
                             st.InboxPath = LegacyInbox;
+                        // v13 ve öncesi: eşleşmesi olan kullanıcıya sihirbaz çıkmasın
+                        if (!doc.RootElement.TryGetProperty(nameof(WizardDone), out _) && st.Devices.Count > 0)
+                            st.WizardDone = true;
                     }
                     catch { }
                     if (string.IsNullOrWhiteSpace(st.InboxPath)) st.InboxPath = DefaultInbox;

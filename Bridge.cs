@@ -46,7 +46,8 @@ namespace Tessa
     /// </summary>
     public class BridgeServer
     {
-        public const int HttpPort = 53330, UdpPort = 53331;
+        // Geliştirici test modunda (DevMode.On) 100 kayar: açık olan gerçek Tessa ile çakışmasın
+        public static readonly int HttpPort = DevMode.On ? 53430 : 53330, UdpPort = DevMode.On ? 53431 : 53331;
         public const long BigBytes = 100L * 1024 * 1024;
 
         readonly Settings _s;

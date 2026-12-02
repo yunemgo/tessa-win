@@ -417,7 +417,7 @@
                         <RowDefinition/>
                     </Grid.RowDefinitions>
 
-                    <DockPanel>
+                    <DockPanel x:Name="TopBar">
                         <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
                             <TextBlock x:Name="BigClock" FontSize="13" Foreground="{DynamicResource SubFg}" VerticalAlignment="Center" Margin="0,0,10,0"/>
                             <RadioButton x:Name="TabSettings" Style="{StaticResource TabBtn}" Checked="Tab_Checked" ToolTip="Ayarlar" Padding="0">
@@ -433,7 +433,7 @@
                         </StackPanel>
                     </DockPanel>
 
-                    <Grid Grid.Row="1" Margin="0,12,0,0">
+                    <Grid x:Name="Pages" Grid.Row="1" Margin="0,12,0,0">
 
                         <!-- ===================== ANA: MEDYA + TAKVİM ===================== -->
                         <Grid x:Name="PageHome">
@@ -874,6 +874,8 @@
                                                 ToolTip="Tüm cihaz eşleşmelerini siler"/>
                                         <Button x:Name="UpdateBtn" Style="{StaticResource PillBtn}" Content="Güncelle" Click="Update_Click" Margin="0,0,4,4"
                                                 ToolTip="Yeni sürüm var mı diye bakar, varsa indirip yeniden başlatır"/>
+                                        <Button Style="{StaticResource PillBtn}" Content="Kurulum sihirbazını yeniden aç" Click="Wiz_Open" Margin="0,0,4,4"
+                                                ToolTip="Güvenlik duvarı, ağ, klasör ve eşleşme adımlarını tekrar gösterir. Hiçbir ayar ve eşleşme silinmez."/>
                                     </WrapPanel>
                                     <!-- Güncelleme ilerlemesi / hata (hata ve yol update.log'da da var) -->
                                     <TextBlock x:Name="UpdateStatus" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0"
@@ -882,6 +884,129 @@
                                 </ScrollViewer>
                             </Border>
                         </Grid>
+                    </Grid>
+
+                    <!-- ===================== İLK AÇILIŞ SİHİRBAZI (açıkken üst çubuk ve sayfalar gizlenir) ===================== -->
+                    <Grid x:Name="Wiz" Grid.RowSpan="2" Visibility="Collapsed">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource IconBtn}" Width="30" Height="30" FontSize="12" Content="&#xE711;"
+                                    Click="Wiz_Close" ToolTip="Sihirbazı kapat (Ayarlar'dan tekrar açılabilir)" Margin="0"/>
+                            <StackPanel x:Name="WizDots" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                            <TextBlock x:Name="WizStepNo" Style="{StaticResource Label}" Margin="0,0,10,0"/>
+                            <TextBlock x:Name="WizTitle" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"
+                                       FontFamily="Segoe UI Variable Display, Segoe UI"/>
+                        </DockPanel>
+
+                        <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,10,0,10" Padding="18,14">
+                            <Grid>
+                                <!-- 0: Hoş geldin -->
+                                <StackPanel x:Name="WizP0" VerticalAlignment="Center">
+                                    <TextBlock Text="Tessa'ya hoş geldin" FontSize="22" FontWeight="SemiBold"
+                                               FontFamily="Segoe UI Variable Display, Segoe UI"/>
+                                    <TextBlock FontSize="13" TextWrapping="Wrap" Margin="0,8,0,0" Foreground="{DynamicResource SubFg}"
+                                               Text="Tessa, ekranının üstünde duran küçük bir ada: telefonun ve tabletinle kablosuz dosya gönderir; medya, takvim ve zamanlayıcıları tek yerde toplar."/>
+                                    <TextBlock FontSize="12" TextWrapping="Wrap" Margin="0,14,0,0"
+                                               Text="Birkaç adımda ilk dosyanı gönderebilecek hale getirelim. İstemediğin adımı Atla ile geçebilirsin."/>
+                                </StackPanel>
+
+                                <!-- 1: Güvenlik duvarı -->
+                                <StackPanel x:Name="WizP1" VerticalAlignment="Center">
+                                    <TextBlock x:Name="WizFwState" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="WizFwText" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource SubFg}"/>
+                                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                        <Button x:Name="WizFwBtn" Style="{StaticResource AccentBtn}" Content="İzin ver" Click="Wiz_FwFix"/>
+                                        <Button x:Name="WizFwRecheck" Style="{StaticResource PillBtn}" Content="Tekrar kontrol et" Click="Wiz_FwCheck"/>
+                                    </StackPanel>
+                                </StackPanel>
+
+                                <!-- 2: Ağ profili -->
+                                <StackPanel x:Name="WizP2" VerticalAlignment="Center">
+                                    <TextBlock x:Name="WizNetState" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="WizNetText" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource SubFg}"/>
+                                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                        <Button x:Name="WizNetBtn" Style="{StaticResource AccentBtn}" Content="Özel yap" Click="Wiz_NetFix"/>
+                                        <Button Style="{StaticResource PillBtn}" Content="Tekrar kontrol et" Click="Wiz_NetCheck"/>
+                                    </StackPanel>
+                                </StackPanel>
+
+                                <!-- 3: Gelen klasörü -->
+                                <StackPanel x:Name="WizP3" VerticalAlignment="Center">
+                                    <TextBlock FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource SubFg}"
+                                               Text="Telefondan ve tabletten gelen dosyalar bu klasöre kaydedilir:"/>
+                                    <TextBlock x:Name="WizInbox" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                        <Button Style="{StaticResource PillBtn}" Content="Değiştir" Click="Wiz_Inbox"/>
+                                        <Button Style="{StaticResource PillBtn}" Content="Klasörü aç" Click="Sync_OpenRoot"/>
+                                    </StackPanel>
+                                </StackPanel>
+
+                                <!-- 4: Windows açılınca başlat -->
+                                <StackPanel x:Name="WizP4" VerticalAlignment="Center">
+                                    <CheckBox x:Name="WizStartup" Content="Windows açılınca Tessa'yı başlat" Style="{StaticResource Toggle}" FontSize="13"/>
+                                    <TextBlock FontSize="12" TextWrapping="Wrap" Margin="0,10,0,0" Foreground="{DynamicResource SubFg}"
+                                               Text="Tessa kapalıyken telefondan dosya alamaz. Açık kalırsa PC'yi açtığında gönderdiklerin hemen gelir. Bu ayar Ayarlar > Genel'den de değiştirilebilir."/>
+                                </StackPanel>
+
+                                <!-- 5: Eşleşme -->
+                                <Grid x:Name="WizP5">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="250"/>
+                                        <ColumnDefinition Width="18"/>
+                                        <ColumnDefinition/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="Eşleşme kodu" Style="{StaticResource Label}"/>
+                                        <TextBlock x:Name="WizCode" FontSize="46" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"
+                                                   FontFamily="Segoe UI Variable Display, Segoe UI" Margin="0,-2,0,0"/>
+                                        <TextBlock Text="Güvenlik parmak izi" Style="{StaticResource Label}" Margin="0,4,0,0"/>
+                                        <TextBlock x:Name="WizFp" FontSize="18" FontWeight="SemiBold" FontFamily="Cascadia Mono, Consolas"
+                                                   Cursor="Hand" ToolTip="Tıkla: parmak izinin tamamını kopyala" MouseLeftButtonUp="Fp_Click"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                        <TextBlock FontSize="12" TextWrapping="Wrap">
+                                            <Run Text="1) Telefona Tessa Phone'u kur:"/>
+                                            <Hyperlink x:Name="WizApkLink" Foreground="{DynamicResource Accent}" Click="Wiz_ApkLink">github.com/yunemgo/tessa-phone/releases/latest</Hyperlink>
+                                        </TextBlock>
+                                        <TextBlock FontSize="11" TextWrapping="Wrap" Margin="14,2,0,0" Foreground="{DynamicResource SubFg}"
+                                                   Text="Sayfadaki Tessa-Phone.apk'yı telefonda indirip aç; 'bilinmeyen kaynak' izni sorarsa ver."/>
+                                        <TextBlock FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"
+                                                   Text="2) Tessa Phone'da bu kodu gir. Telefonda görünen parmak izi buradakiyle aynı olmalı."/>
+                                        <TextBlock FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"
+                                                   Text="3) PC ve telefon aynı Wi-Fi'da olsun (ya da PC telefonun hotspot'una bağlı olsun)."/>
+                                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                            <Button Style="{StaticResource PillBtn}" Content="Linki kopyala" Click="Wiz_CopyLink"/>
+                                            <TextBlock x:Name="WizPairState" FontSize="11" Foreground="{DynamicResource SubFg}" VerticalAlignment="Center"
+                                                       TextWrapping="Wrap" Margin="4,0,0,0"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Grid>
+
+                                <!-- 6: Bitiş -->
+                                <StackPanel x:Name="WizP6" VerticalAlignment="Center">
+                                    <TextBlock x:Name="WizDoneHead" FontSize="20" FontWeight="SemiBold" FontFamily="Segoe UI Variable Display, Segoe UI"/>
+                                    <TextBlock FontSize="13" TextWrapping="Wrap" Margin="0,10,0,0"
+                                               Text="PC'den göndermek için: bir dosyayı çentiğe sürükle ya da dosyayı kopyalayıp Ctrl+V yap."/>
+                                    <TextBlock FontSize="13" TextWrapping="Wrap" Margin="0,6,0,0"
+                                               Text="Telefondan göndermek için: herhangi bir uygulamada Paylaş > Tessa."/>
+                                    <TextBlock FontSize="11" TextWrapping="Wrap" Margin="0,10,0,0" Foreground="{DynamicResource SubFg}"
+                                               Text="Ayarlara ve bu sihirbaza çentiğin üstüne gelip sağ üstteki dişli simgesinden ulaşabilirsin."/>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <DockPanel Grid.Row="2">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button x:Name="WizSkip" Style="{StaticResource PillBtn}" Content="Atla" Click="Wiz_Skip"/>
+                                <Button x:Name="WizNext" Style="{StaticResource AccentBtn}" Content="İleri" Click="Wiz_Next" Margin="0"/>
+                            </StackPanel>
+                            <Button x:Name="WizBack" Style="{StaticResource PillBtn}" Content="Geri" Click="Wiz_Back" HorizontalAlignment="Left"/>
+                        </DockPanel>
                     </Grid>
                 </Grid>
 

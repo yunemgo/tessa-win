@@ -120,6 +120,7 @@ namespace Tessa
             {
                 Reposition();
                 OnTick();
+                if (_settings.NeedsWizard) OpenWizard();
                 try { await _media.InitAsync(); } catch { }
             };
             SourceInitialized += (s, e) => { HideFromAltTab(); RegisterHotkey(); };
@@ -188,7 +189,7 @@ namespace Tessa
         {
             bool menuOpen = IslandMenu.IsOpen || ShelfMenu.IsOpen || (_outMenu != null && _outMenu.IsOpen);
             bool typing = Keyboard.FocusedElement is TextBox tb && tb.IsKeyboardFocusWithin && IsActive;
-            if (Island.IsMouseOver || menuOpen || _dragOver || _draggingOut || typing || _ask != null || DateTime.Now < _notifyUntil) return;
+            if (Island.IsMouseOver || menuOpen || _dragOver || _draggingOut || typing || _ask != null || DateTime.Now < _notifyUntil || WizOpen) return;
             _collapse.Stop();
             Collapse();
         }
@@ -258,6 +259,7 @@ namespace Tessa
 
             // Ada açıkken klavyeden değişen sesi de yansıt
             if (_expanded) { SyncVolume(); RefreshBridgeUi(); RefreshSystem(); }
+            if (WizOpen) WizTick();
             UpdateBusy();
 
             // Medya event'leri kaçarsa diye 2 sn'de bir yokla (çok ucuz)
@@ -594,16 +596,31 @@ namespace Tessa
                 RefreshBridgeUi();
                 TabletStatus.Text = "Yeni cihaz eşleşti";
                 Flash("Yeni cihaz eşleşti", 5);
+                WizOnPaired();
             }));
             _bridge.PdfFailed += (name, why) => Dispatcher.BeginInvoke(new Action(() =>
                 NotifyPdfFailed("PDF'e çevrilemedi, orijinal olarak kaydedildi: " + name)));
             _bridge.InboxFallback += bad => Dispatcher.BeginInvoke(new Action(() =>
                 Tray.Current?.Notify("Gelen klasörüne ulaşılamadı (" + bad + "). Dosyalar Belgeler\\Tessa klasörüne kaydediliyor.")));
-            var err = _bridge.Start();
-            RefreshBridgeUi();
-            if (err != null) SyncStatus.Text = err;
+            // Sihirbaz görecek yeni kullanıcıda sunucu Firewall adımına kadar bekler (Windows'un kendi izin penceresi
+            // sihirbazın üstüne çıkmasın). Diğer herkeste hemen başlar.
+            if (!_settings.NeedsWizard) StartBridge();
+            else RefreshBridgeUi();
 
             _clipDebounce.Tick += (s, e) => { _clipDebounce.Stop(); AutoSendClipboard(); };
+        }
+
+        bool _bridgeStarted;
+        string _bridgeErr;
+
+        /// <summary>Sunucuyu bir kez başlatır (sonraki çağrılar bir şey yapmaz).</summary>
+        void StartBridge()
+        {
+            if (_bridgeStarted) return;
+            _bridgeStarted = true;
+            _bridgeErr = _bridge.Start();
+            RefreshBridgeUi();
+            if (_bridgeErr != null) SyncStatus.Text = _bridgeErr;
         }
 
         string _tabletKey;
@@ -2073,8 +2090,22 @@ namespace Tessa
             using var k = Registry.CurrentUser.OpenSubKey(Key);
             return k?.GetValue("Tessa") != null;
         }
+        /// <summary>Kayıt açıksa ve exe başka yere taşındıysa yolu düzeltir (güncelleme aynı yolu kullanır, değişmez).</summary>
+        public static void Repair()
+        {
+            if (DevMode.On) return;
+            try
+            {
+                using var k = Registry.CurrentUser.OpenSubKey(Key, true);
+                var v = k?.GetValue("Tessa") as string;
+                var want = $"\"{Environment.ProcessPath}\"";
+                if (v != null && !string.Equals(v, want, StringComparison.OrdinalIgnoreCase)) k.SetValue("Tessa", want);
+            }
+            catch { }
+        }
         public static void Set(bool on)
         {
+            if (DevMode.On) return; // test modunda gerçek kayda dokunma
             using var k = Registry.CurrentUser.OpenSubKey(Key, true);
             if (k == null) return;
             if (on) k.SetValue("Tessa", $"\"{Environment.ProcessPath}\"");
