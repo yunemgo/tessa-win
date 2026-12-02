@@ -75,7 +75,24 @@ namespace Tessa
             Fingerprint.Length >= 16 ? string.Join(" ", Enumerable.Range(0, 4).Select(i => Fingerprint.Substring(i * 4, 4))) : "";
 
         public string PairCode { get; private set; } = "";
-        public string InboxDir => _s.InboxPath;
+        bool _inboxWarned;
+        /// <summary>Gelen dosya klasörü. Ayarlardaki klasör oluşturulamıyorsa (sürücü yok, izin yok...)
+        /// Belgeler\Tessa kullanılır ve InboxFallback bir kez tetiklenir. Ayar değiştirilmez: sürücü geri gelince eski yer kullanılır.</summary>
+        public string InboxDir
+        {
+            get
+            {
+                var p = _s.InboxPath;
+                if (!string.IsNullOrWhiteSpace(p))
+                {
+                    try { Directory.CreateDirectory(p); _inboxWarned = false; return p; }
+                    catch { }
+                    if (!_inboxWarned) { _inboxWarned = true; InboxFallback?.Invoke(p); }
+                }
+                return Settings.DefaultInbox;
+            }
+        }
+        public event Action<string> InboxFallback;  // (erişilemeyen klasör) herhangi bir thread'den
         public string OutboxDir => System.IO.Path.Combine(Settings.Dir, "outbox");
 
         public event Action<string> Received;   // tabletten dosya geldi (herhangi bir thread)

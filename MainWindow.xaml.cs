@@ -597,6 +597,8 @@ namespace Tessa
             }));
             _bridge.PdfFailed += (name, why) => Dispatcher.BeginInvoke(new Action(() =>
                 NotifyPdfFailed("PDF'e çevrilemedi, orijinal olarak kaydedildi: " + name)));
+            _bridge.InboxFallback += bad => Dispatcher.BeginInvoke(new Action(() =>
+                Tray.Current?.Notify("Gelen klasörüne ulaşılamadı (" + bad + "). Dosyalar Belgeler\\Tessa klasörüne kaydediliyor.")));
             var err = _bridge.Start();
             RefreshBridgeUi();
             if (err != null) SyncStatus.Text = err;

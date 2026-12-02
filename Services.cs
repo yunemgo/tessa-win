@@ -31,9 +31,16 @@ namespace Tessa
         /// <summary>Tabletten gelen dosyaların klasör kökü (Tabletten alt klasörü).</summary>
         public string SyncRoot { get; set; } =
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Tessa");
-        /// <summary>Tabletten/telefondan gelen dosyaların kaydedildiği klasör.</summary>
-        public string InboxPath { get; set; } =
+        /// <summary>Yeni kurulumlarda gelen dosyaların varsayılan klasörü: Belgeler\Tessa
+        /// (Belgeler OneDrive'a yönlendirilmişse MyDocuments onu döndürür).</summary>
+        public static string DefaultInbox =>
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Tessa");
+        /// <summary>v12 ve öncesinin sabit varsayılanı. Ayar dosyasında InboxPath hiç yazılmamışsa ve bu klasör
+        /// varsa eski kullanıcı bunu kullanıyordur: korunur.</summary>
+        static string LegacyInbox =>
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "OneDrive", "Masaüstü", "3-1", "tessa");
+        /// <summary>Tabletten/telefondan gelen dosyaların kaydedildiği klasör.</summary>
+        public string InboxPath { get; set; } = DefaultInbox;
         public string Theme { get; set; } = "Lavanta";
         /// <summary>Raf görünümü: Big, Small, List.</summary>
         public string ShelfView { get; set; } = "Big";
@@ -59,7 +66,17 @@ namespace Tessa
                 }
                 if (File.Exists(FilePath))
                 {
-                    var st = JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new Settings();
+                    var json = File.ReadAllText(FilePath);
+                    var st = JsonSerializer.Deserialize<Settings>(json) ?? new Settings();
+                    // Eski ayar dosyasında InboxPath yoksa eski varsayılanı (klasör varsa) koru
+                    try
+                    {
+                        using var doc = JsonDocument.Parse(json);
+                        if (!doc.RootElement.TryGetProperty(nameof(InboxPath), out _) && Directory.Exists(LegacyInbox))
+                            st.InboxPath = LegacyInbox;
+                    }
+                    catch { }
+                    if (string.IsNullOrWhiteSpace(st.InboxPath)) st.InboxPath = DefaultInbox;
                     if (st.SyncRoot.EndsWith("\\Yuzey", StringComparison.OrdinalIgnoreCase))
                         st.SyncRoot = st.SyncRoot.Substring(0, st.SyncRoot.Length - 5) + "Tessa";
                     return st;
