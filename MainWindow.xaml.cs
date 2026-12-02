@@ -121,16 +121,17 @@ namespace Tessa
                 Reposition();
                 OnTick();
                 if (_settings.NeedsWizard) OpenWizard();
+                else Announce("Tessa açıldı");
                 try { await _media.InitAsync(); } catch { }
             };
-            SourceInitialized += (s, e) => { HideFromAltTab(); RegisterHotkey(); };
+            SourceInitialized += (s, e) => { HideFromAltTab(); RegisterHotkey(); SetupGuard(); };
             SystemEvents.DisplaySettingsChanged += (s, e) => Dispatcher.BeginInvoke(new Action(Reposition));
         }
 
         // ---------- Pencere ----------
         void Reposition()
         {
-            Left = (SystemParameters.PrimaryScreenWidth - Width) / 2;
+            Left = (SystemParameters.PrimaryScreenWidth - Width) / 2 + (DevMode.On ? DevMode.OffsetX : 0);
             Top = 0;
         }
 
@@ -148,7 +149,9 @@ namespace Tessa
         {
             _collapse.Stop();
             if (_expanded) return;
+            CancelAnnounce();
             _expanded = true;
+            if (_fsHidden) GuardTick(); // tam ekranda gizliyse görünür olsun
             Animate(EW, EH, 420, new BackEase { Amplitude = 0.3, EasingMode = EasingMode.EaseOut });
             Island.CornerRadius = new CornerRadius(0, 0, 28, 28);
             Fade(Compact, 0, 120, () => { if (_expanded) Compact.Visibility = Visibility.Collapsed; });
@@ -189,7 +192,7 @@ namespace Tessa
         {
             bool menuOpen = IslandMenu.IsOpen || ShelfMenu.IsOpen || (_outMenu != null && _outMenu.IsOpen);
             bool typing = Keyboard.FocusedElement is TextBox tb && tb.IsKeyboardFocusWithin && IsActive;
-            if (Island.IsMouseOver || menuOpen || _dragOver || _draggingOut || typing || _ask != null || _confirming || DateTime.Now < _notifyUntil || WizOpen) return;
+            if (Island.IsMouseOver || CursorOverIsland() || menuOpen || _dragOver || _draggingOut || typing || _ask != null || _confirming || DateTime.Now < _notifyUntil || WizOpen) return;
             _collapse.Stop();
             Collapse();
         }
@@ -363,8 +366,8 @@ namespace Tessa
                     TimerText.Text = "Süre doldu";
                     SystemSounds.Exclamation.Play();
                     TabTimer.IsChecked = true;
-                    Expand();
-                    _collapse.Start();
+                    if (_fsHidden) _timerMissed = true; // tam ekranda ada açılmaz, çıkınca özet
+                    else { Expand(); _collapse.Start(); }
                 }
                 else
                 {
@@ -1096,6 +1099,7 @@ namespace Tessa
         {
             AddToShelf(f);
             TabletStatus.Text = "Tabletten geldi: " + Path.GetFileName(f);
+            if (_fsHidden) { _missedFiles++; return; } // tam ekranda sessiz: dosya kaydedildi, çıkınca özet
             Flash("Tabletten geldi", 5);
             SystemSounds.Asterisk.Play();
             TabShelf.IsChecked = true;
@@ -2150,6 +2154,7 @@ namespace Tessa
             if (!IsVisible) Show();
             Reposition();
             Activate();
+            RevealNow();
         }
 
         /// <summary>Kısayol tuşuyla gizli ada geri gelir; o an kullanılan programdan odağı çalmaz.</summary>
@@ -2160,6 +2165,7 @@ namespace Tessa
             Show();
             ShowActivated = true;
             Reposition();
+            GuardTick();
         }
 
         /// <summary>Tray'den açılınca fare uzakta olduğu için ada hemen kapanmasın: 6 sn açık kalır.</summary>

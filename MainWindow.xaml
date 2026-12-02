@@ -420,6 +420,11 @@
                     </StackPanel>
                 </Grid>
 
+                <!-- Kısa duyuru ("Tessa açıldı", "Tessa açık", "2 dosya geldi"): ada büyür, ortada yazar. Bkz. MainWindow.Guard.cs Announce -->
+                <TextBlock x:Name="AnnounceText" Visibility="Collapsed" Opacity="0" FontWeight="SemiBold" FontSize="13"
+                           FontFamily="Segoe UI Variable Display, Segoe UI" Foreground="{DynamicResource Fg}"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
+
                 <!-- AÇIK HAL -->
                 <Grid x:Name="Expanded" Visibility="Collapsed" Opacity="0" Margin="18,12,18,16">
                     <Grid.RowDefinitions>

@@ -21,6 +21,15 @@ namespace Tessa
     {
         public static readonly string Dir = Environment.GetEnvironmentVariable("TESSA_DEV_DIR");
         public static bool On => !string.IsNullOrWhiteSpace(Dir);
+        /// <summary>Test kopyasını yatayda kaydırır (DIP), gerçek ada ile üst üste binmesin.</summary>
+        public static readonly int OffsetX = int.TryParse(Environment.GetEnvironmentVariable("TESSA_DEV_X"), out var x) ? x : 0;
+
+        /// <summary>Sadece test modunda: dev klasörüne guard.log satırı yazar.</summary>
+        public static void Log(string msg)
+        {
+            if (!On) return;
+            try { System.IO.File.AppendAllText(System.IO.Path.Combine(Dir, "guard.log"), DateTime.Now.ToString("HH:mm:ss.fff ") + msg + Environment.NewLine); } catch { }
+        }
     }
 
     /// <summary>
