@@ -608,13 +608,15 @@ namespace Tessa
             bool paired = snap.Count > 0;
             string st;
             if (!paired)
-                st = "Eşleşme kodu: " + _bridge.PairCode + "\nPC: " + BridgeServer.LocalIps();
+                st = "Eşleşme kodu: " + _bridge.PairCode + "\nPC: " + BridgeServer.LocalIps()
+                    + (string.IsNullOrEmpty(_bridge.FingerprintShort) ? "" : "\nGüvenlik parmak izi: " + _bridge.FingerprintShort);
             else if (_bridge.Online)
                 st = "Bağlı: " + _bridge.OnlineNames;
             else
                 st = "Bekleniyor: " + _bridge.AllNames + " (kapalı ya da ağda değil)";
             if (paired && _bridge.Pending > 0) st += $"\n{_bridge.Pending} dosya sırada";
             if (paired) st += "\nYeni cihaz kodu: " + _bridge.PairCode;
+            if (!string.IsNullOrEmpty(_bridge.FingerprintShort)) st += "\nGüvenlik parmak izi: " + _bridge.FingerprintShort;
             if (SyncStatus.Text != st) SyncStatus.Text = st;
 
             // Raf sekmesindeki cihaz kartları

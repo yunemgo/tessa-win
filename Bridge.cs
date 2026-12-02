@@ -1,7 +1,11 @@
 using System.IO;
 using System.Net;
 using System.Net.NetworkInformation;
+using System.Net.Security;
 using System.Net.Sockets;
+using System.Security.Authentication;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
 
@@ -35,7 +39,7 @@ namespace Tessa
     }
 
     /// <summary>
-    /// Tabletle doğrudan konuşan küçük sunucu (ek paket yok).
+    /// Tabletle doğrudan konuşan küçük sunucu (ek paket yok). Bağlantılar TLS ile şifrelidir (kendinden imzalı sertifika, telefon parmak izini sabitler).
     ///  - UDP 53331: tablet "TESSA?" diye bağırır, PC yanıt verir (otomatik bulma)
     ///  - TCP 53330: HTTP. /pair, /poll (uzun bekleme), /file/{id}, /ack/{id}, /upload
     /// Tablet PC'ye bağlanır ve bağlantıyı açık tutar; PC bir dosya gönderince poll hemen döner.
@@ -59,6 +63,15 @@ namespace Tessa
         readonly Dictionary<string, Dev> _devs = new Dictionary<string, Dev>();
         readonly object _lock = new object();
         int _fails;
+
+        X509Certificate2 _cert;
+
+        /// <summary>Sertifikanın SHA-256 parmak izi (büyük harf hex). Telefon bunu sabitler (pinning).</summary>
+        public string Fingerprint { get; private set; } = "";
+
+        /// <summary>Ekranda göstermek için kısa biçim: "AB12 CD34 EF56 7890".</summary>
+        public string FingerprintShort =>
+            Fingerprint.Length >= 16 ? string.Join(" ", Enumerable.Range(0, 4).Select(i => Fingerprint.Substring(i * 4, 4))) : "";
 
         public string PairCode { get; private set; } = "";
         public string InboxDir => _s.InboxPath;
@@ -163,10 +176,44 @@ namespace Tessa
             NewCode();
         }
 
+        /// <summary>Kendinden imzalı sertifikayı yükler, yoksa üretir. Anahtar PC'den hiç çıkmaz.</summary>
+        static X509Certificate2 LoadOrCreateCert()
+        {
+            var path = System.IO.Path.Combine(Settings.Dir, "tls.pfx");
+            try
+            {
+                if (File.Exists(path))
+                {
+                    var old = new X509Certificate2(path, "", X509KeyStorageFlags.Exportable);
+                    if (old.HasPrivateKey && old.NotAfter > DateTime.Now.AddDays(60)) return old;
+                }
+            }
+            catch { }
+            using var rsa = RSA.Create(2048);
+            var req = new CertificateRequest("CN=Tessa-" + Environment.MachineName, rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            req.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, false));
+            req.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyEncipherment, false));
+            req.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new Oid("1.3.6.1.5.5.7.3.1") }, false));
+            var tmp = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(20));
+            var pfx = tmp.Export(X509ContentType.Pfx, "");
+            try { Directory.CreateDirectory(Settings.Dir); File.WriteAllBytes(path, pfx); } catch { }
+            // Windows'ta SslStream için anahtarın PFX'ten yeniden yüklenmesi gerekir
+            return new X509Certificate2(pfx, "", X509KeyStorageFlags.Exportable);
+        }
+
+        string ExpectedProof() =>
+            Convert.ToHexString(HMACSHA256.HashData(Encoding.UTF8.GetBytes(PairCode), Encoding.ASCII.GetBytes(Fingerprint)));
+
         /// <summary>Başarılıysa null, değilse hata metni döner.</summary>
         public string Start()
         {
             NewCode();
+            try
+            {
+                _cert = LoadOrCreateCert();
+                Fingerprint = Convert.ToHexString(SHA256.HashData(_cert.RawData));
+            }
+            catch (Exception ex) { return "Güvenlik sertifikası hazırlanamadı: " + ex.Message; }
             try
             {
                 Directory.CreateDirectory(InboxDir);
@@ -318,7 +365,16 @@ namespace Tessa
                 try
                 {
                     c.NoDelay = true;
-                    using var ns = c.GetStream();
+                    using var ns = new SslStream(c.GetStream(), false);
+                    using (var hs = new CancellationTokenSource(10000))
+                    {
+                        await ns.AuthenticateAsServerAsync(new SslServerAuthenticationOptions
+                        {
+                            ServerCertificate = _cert,
+                            ClientCertificateRequired = false,
+                            EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
+                        }, hs.Token);
+                    }
                     var br = new BufferedStream(ns, 64 * 1024);
 
                     var first = await ReadLine(br);
@@ -345,7 +401,7 @@ namespace Tessa
 
                     if (path == "/pair" && method == "POST")
                     {
-                        if (Q(query, "code") == PairCode && PairCode.Length > 0)
+                        if (PairCode.Length > 0 && string.Equals(Q(query, "proof"), ExpectedProof(), StringComparison.OrdinalIgnoreCase))
                         {
                             var token = Guid.NewGuid().ToString("N");
                             var nm = Q(query, "name");
