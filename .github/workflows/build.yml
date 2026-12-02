@@ -2,6 +2,12 @@ name: Win derle
 on:
   push:
     branches: [main, master]
+    # Sadece belge değişen push'lar yeni sürüm üretmesin (uygulama boşuna güncelleme önermesin)
+    paths-ignore:
+      - '**.md'
+      - 'LICENSE'
+      - 'docs/**'
+      - '.github/ISSUE_TEMPLATE/**'
   workflow_dispatch: {}
 permissions:
   contents: write
