@@ -489,6 +489,9 @@ namespace Tessa
 
         void Island_DragLeave(object sender, DragEventArgs e)
         {
+            // Adanın içindeki bir öğeden diğerine geçerken de DragLeave gelir: hâlâ adanın üstündeyse sayma
+            var p = e.GetPosition(Island);
+            if (p.X >= 0 && p.Y >= 0 && p.X <= Island.ActualWidth && p.Y <= Island.ActualHeight) return;
             _dragOver = false;
             _collapse.Start();
         }
@@ -496,181 +499,12 @@ namespace Tessa
         void Island_Drop(object sender, DragEventArgs e)
         {
             _dragOver = false;
-            if (_draggingOut) return;
+            if (_draggingOut) return; // raftan gelen öğe rafa geri bırakıldı: bir şey yapma
             if (e.Data.GetData(DataFormats.FileDrop) is string[] files)
             {
+                ShelfGoRoot(); // yeni öğeler rafın kendisine eklenir, görünsün
                 foreach (var f in files) AddToShelf(f, save: false);
                 SaveShelf();
-            }
-        }
-
-        // ---------- Raf ----------
-        void AddToShelf(string path, bool save = true)
-        {
-            if (!File.Exists(path) && !Directory.Exists(path)) return;
-            if (_shelf.Any(x => string.Equals(x.Path, path, StringComparison.OrdinalIgnoreCase))) return;
-            _shelf.Add(new ShelfItem(path));
-            if (save) SaveShelf();
-            UpdateShelfHint();
-        }
-
-        void SaveShelf()
-        {
-            _settings.Shelf = _shelf.Select(x => x.Path).ToList();
-            _settings.Save();
-            UpdateShelfHint();
-        }
-
-        void UpdateShelfHint() => ShelfHint.Visibility = _shelf.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-
-        ShelfItem Selected => ShelfList.SelectedItem as ShelfItem;
-
-        static void OpenPath(string p)
-        {
-            try { Process.Start(new ProcessStartInfo(p) { UseShellExecute = true }); }
-            catch (Exception ex) { MessageBox.Show("Açılamadı: " + ex.Message, "Tessa"); }
-        }
-
-        void Shelf_DoubleClick(object sender, MouseButtonEventArgs e)
-        {
-            if (Selected != null) OpenPath(Selected.Path);
-        }
-
-        void ShelfMenu_Opened(object sender, RoutedEventArgs e)
-        {
-            SendMenu.Items.Clear();
-            var devs = _bridge.Snapshot();
-            if (devs.Count == 0)
-            {
-                SendMenu.Items.Add(new MenuItem { Header = "Eşleşmiş cihaz yok", IsEnabled = false });
-                return;
-            }
-            foreach (var d in devs)
-            {
-                var mi = new MenuItem { Header = d.Name + (d.Online ? "" : " (çevrimdışı)"), Tag = d.Token };
-                mi.Click += ShelfSendTo;
-                SendMenu.Items.Add(mi);
-            }
-            if (devs.Count > 1)
-            {
-                var all = new MenuItem { Header = "Tümüne", Tag = "*" };
-                all.Click += ShelfSendTo;
-                SendMenu.Items.Add(all);
-            }
-        }
-
-        async void ShelfSendTo(object sender, RoutedEventArgs e)
-        {
-            var tag = (sender as MenuItem)?.Tag as string;
-            var paths = SelectedItems.Select(x => x.Path).ToList();
-            if (tag == null || paths.Count == 0) return;
-            await SendToTablet(paths, tag == "*" ? null : new[] { tag });
-        }
-
-        void Shelf_Open(object s, RoutedEventArgs e) { if (Selected != null) OpenPath(Selected.Path); }
-
-        void Shelf_ShowInFolder(object s, RoutedEventArgs e)
-        {
-            if (Selected == null) return;
-            Process.Start("explorer.exe", $"/select,\"{Selected.Path}\"");
-        }
-
-        List<ShelfItem> SelectedItems => ShelfList.SelectedItems.Cast<ShelfItem>().ToList();
-
-        /// <summary>Seçili öğeleri raftan kaldırır (dosyalar diskten silinmez). Ctrl+Z ile geri alınır.</summary>
-        void RemoveSelected()
-        {
-            var sel = SelectedItems;
-            if (sel.Count == 0) return;
-            var rec = sel.Select(x => (_shelf.IndexOf(x), x.Path)).OrderBy(t => t.Item1).ToList();
-            foreach (var x in sel) _shelf.Remove(x);
-            _undo.Push(rec);
-            SaveShelf();
-            Flash($"{sel.Count} öğe raftan kaldırıldı (Ctrl+Z: geri al)", 3);
-        }
-
-        void UndoRemove()
-        {
-            if (_undo.Count == 0) { Flash("Geri alınacak bir şey yok", 2); return; }
-            var rec = _undo.Pop();
-            ShelfList.SelectedItems.Clear();
-            int n = 0;
-            foreach (var (idx, path) in rec)
-            {
-                if (!File.Exists(path) && !Directory.Exists(path)) continue; // dosya bu arada silinmiş
-                if (_shelf.Any(x => string.Equals(x.Path, path, StringComparison.OrdinalIgnoreCase))) continue;
-                var it = new ShelfItem(path);
-                _shelf.Insert(Math.Min(idx, _shelf.Count), it);
-                ShelfList.SelectedItems.Add(it);
-                n++;
-            }
-            SaveShelf();
-            Flash($"{n} öğe geri geldi", 2);
-        }
-
-        void Shelf_Remove(object s, RoutedEventArgs e) => RemoveSelected();
-
-        void Shelf_Clear(object s, RoutedEventArgs e)
-        {
-            ShelfList.SelectAll();
-            RemoveSelected();
-        }
-
-        // Raftan dışarı sürükleme (masaüstüne, Discord'a, tarayıcıya...)
-        void Shelf_PreviewDown(object sender, MouseButtonEventArgs e)
-        {
-            _dragStart = e.GetPosition(null);
-            _dragItem = (e.OriginalSource as FrameworkElement)?.DataContext as ShelfItem;
-            _keepSel = false;
-            // Birden çok öğe seçiliyken seçili birine basınca seçim bozulmasın (hepsini birlikte sürükle)
-            if (_dragItem != null && ShelfList.SelectedItems.Count > 1 && ShelfList.SelectedItems.Contains(_dragItem)
-                && (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Shift)) == 0)
-            {
-                _keepSel = true;
-                e.Handled = true;
-            }
-        }
-
-        void Shelf_PreviewUp(object sender, MouseButtonEventArgs e)
-        {
-            // Sürükleme olmadan bırakıldıysa seçimi tek öğeye indir
-            if (_keepSel && _dragItem != null)
-            {
-                var it = _dragItem;
-                ShelfList.SelectedItems.Clear();
-                ShelfList.SelectedItems.Add(it);
-            }
-            _keepSel = false;
-        }
-
-        void Shelf_PreviewRightDown(object sender, MouseButtonEventArgs e)
-        {
-            var it = (e.OriginalSource as FrameworkElement)?.DataContext as ShelfItem;
-            if (it != null && ShelfList.SelectedItems.Count > 1 && ShelfList.SelectedItems.Contains(it)) e.Handled = true;
-        }
-
-        void Shelf_PreviewMove(object sender, MouseEventArgs e)
-        {
-            if (_dragItem == null || e.LeftButton != MouseButtonState.Pressed) return;
-            var d = e.GetPosition(null) - _dragStart;
-            if (Math.Abs(d.X) < SystemParameters.MinimumHorizontalDragDistance &&
-                Math.Abs(d.Y) < SystemParameters.MinimumVerticalDragDistance) return;
-
-            _draggingOut = true;
-            try
-            {
-                var paths = ShelfList.SelectedItems.Contains(_dragItem)
-                    ? ShelfList.SelectedItems.Cast<ShelfItem>().Select(x => x.Path).ToArray()
-                    : new[] { _dragItem.Path };
-                var data = new DataObject(DataFormats.FileDrop, paths);
-                DragDrop.DoDragDrop(ShelfList, data, DragDropEffects.Copy);
-            }
-            finally
-            {
-                _draggingOut = false;
-                _keepSel = false;
-                _dragItem = null;
-                _collapse.Start();
             }
         }
 
@@ -847,21 +681,45 @@ namespace Tessa
                 };
                 root.SetResourceReference(Border.BackgroundProperty, "AccentSoft");
                 root.SetResourceReference(Border.BorderBrushProperty, "AccentStrong");
-                root.DragEnter += (s, e) => root.SetResourceReference(Border.BackgroundProperty, "AccentStrong");
-                root.DragLeave += (s, e) => UpdateSelUi();
+                void HiOn()
+                {
+                    root.SetResourceReference(Border.BackgroundProperty, "AccentStrong");
+                    root.SetResourceReference(Border.BorderBrushProperty, "Accent");
+                    root.BorderThickness = new Thickness(3);
+                }
                 root.MouseLeftButtonUp += (s, e) =>
                 {
                     if (_sel.Contains(tok)) _sel.Remove(tok); else _sel.Add(tok);
                     UpdateSelUi();
                 };
-                root.DragOver += Island_DragOver;
+                // Bırakma hedefi: dışarıdan (Explorer) ve Tessa'nın kendi rafından gelen dosyaları kabul eder
+                root.DragEnter += (s, e) => { if (e.Data.GetDataPresent(DataFormats.FileDrop)) HiOn(); };
+                root.DragOver += (s, e) =>
+                {
+                    bool ok = e.Data.GetDataPresent(DataFormats.FileDrop);
+                    e.Effects = ok ? DragDropEffects.Copy : DragDropEffects.None;
+                    e.Handled = true;
+                    if (ok) HiOn();
+                };
+                root.DragLeave += (s, e) =>
+                {
+                    var p = e.GetPosition(root);
+                    if (p.X >= 0 && p.Y >= 0 && p.X <= root.ActualWidth && p.Y <= root.ActualHeight) return; // kartın içinde başka öğeye geçti
+                    UpdateSelUi();
+                };
                 root.Drop += async (s, e) =>
                 {
                     e.Handled = true; // rafa eklenmesin
                     _dragOver = false;
                     UpdateSelUi();
                     if (e.Data.GetData(DataFormats.FileDrop) is string[] files)
-                        await SendToTablet(files, new[] { tok });
+                    {
+                        e.Effects = DragDropEffects.Copy;
+                        var arr = files.ToArray();
+                        // Raftan sürüklemede DoDragDrop bitmeden uzun iş başlatma: kaynak uygulama beklemesin
+                        await Dispatcher.Yield(DispatcherPriority.Background);
+                        await SendToTablet(arr, new[] { tok });
+                    }
                 };
 
                 var pd = _settings.Devices.FirstOrDefault(z => z.Token == tok);
@@ -1119,10 +977,16 @@ namespace Tessa
         /// <summary>Dosyaları köprü kuyruğuna koyar; tablet bağlıysa anında iner, değilse bağlanınca.</summary>
         async Task SendToTablet(IEnumerable<string> files, IEnumerable<string> tokens = null)
         {
-            var list = files.Where(File.Exists).ToList();
-            if (list.Count == 0) { TabletStatus.Text = "Klasör gönderilemez, dosya seç"; return; }
+            var input = files.ToList();
             if (!_bridge.IsPaired) { TabletStatus.Text = "Önce bir cihaz eşleştir (Ayarlar)"; return; }
             var tk = tokens?.ToList();
+
+            // Klasörler: içindeki dosyalar (alt klasörler dahil) ya da kullanıcı isterse tek zip
+            var temps = new List<string>();
+            List<string> list;
+            try { list = await ResolveSendList(input, temps); }
+            catch (Exception ex) { TabletStatus.Text = "Hata: " + ex.Message; DeleteTemps(temps); return; }
+            if (list.Count == 0) { TabletStatus.Text = "Gönderilecek dosya yok"; DeleteTemps(temps); return; }
 
             // Office dosyası varsa bir kez sor; diğer dosyalar (PDF, video, resim...) sormadan gider
             int office = list.Count(OfficePdf.IsOffice);
@@ -1151,6 +1015,7 @@ namespace Tessa
             {
                 _preparing--;
                 UpdateBusy();
+                DeleteTemps(temps); // zip kuyruğa kopyalandı, geçici dosya gerekmez
             }
             TabletStatus.Text = $"{ok} dosya gönderiliyor";
             if (failed.Count > 0)
@@ -1189,7 +1054,11 @@ namespace Tessa
         bool PdfPreparingFor(string token) => _pdfPrep.ContainsKey(token) || _pdfPrep.ContainsKey("*");
 
         /// <summary>Adada "PDF mi, orijinal mi?" sorusu. true = PDF. 15 sn cevap yoksa orijinal (false).</summary>
-        async Task<bool> AskPdfAsync(int count)
+        Task<bool> AskPdfAsync(int count) =>
+            AskAsync((count == 1 ? "Office dosyası" : count + " Office dosyası") + ": PDF olarak mı, orijinal olarak mı gönderilsin?", "PDF", "Orijinal");
+
+        /// <summary>Adada iki seçenekli soru. true = birinci (vurgulu) seçenek; 15 sn cevap yoksa ikinci (false).</summary>
+        async Task<bool> AskAsync(string text, string yes, string no)
         {
             await _askLock.WaitAsync();
             var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -1199,14 +1068,15 @@ namespace Tessa
                 Expand();
                 _ask = new TaskCompletionSource<bool>();
                 int left = AskSeconds;
-                AskPdfText.Text = (count == 1 ? "Office dosyası" : count + " Office dosyası") + ": PDF olarak mı, orijinal olarak mı gönderilsin?";
-                AskOrigBtn.Content = $"Orijinal ({left})";
+                AskPdfText.Text = text;
+                AskYesBtn.Content = yes;
+                AskOrigBtn.Content = $"{no} ({left})";
                 AskBar.Visibility = Visibility.Visible;
                 timer.Tick += (s, e) =>
                 {
                     left--;
                     if (left <= 0) _ask?.TrySetResult(false);
-                    else AskOrigBtn.Content = $"Orijinal ({left})";
+                    else AskOrigBtn.Content = $"{no} ({left})";
                 };
                 timer.Start();
                 return await _ask.Task;
@@ -1283,9 +1153,7 @@ namespace Tessa
             bool shelf = TabShelf.IsChecked == true;
 
             if (e.Key == Key.V && ctrl) { e.Handled = true; PasteToTablet(); }
-            else if (shelf && e.Key == Key.Delete) { e.Handled = true; RemoveSelected(); }
-            else if (shelf && e.Key == Key.Z && ctrl) { e.Handled = true; UndoRemove(); }
-            else if (shelf && e.Key == Key.A && ctrl) { e.Handled = true; ShelfList.SelectAll(); }
+            else if (shelf) ShelfKey(e, ctrl);
         }
 
         // Panoya görüntü düşünce (Win+Shift+S, kopyala...) otomatik gönder

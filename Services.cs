@@ -113,6 +113,8 @@ namespace Tessa
         public string Path { get; }
         public string Name { get; }
         public ImageSource Icon { get; }
+        public bool IsDir { get; }
+        public override string ToString() => Name; // erişilebilirlik (ekran okuyucu, UI Automation) adı
 
         static readonly string[] ImgExt = { ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp" };
 
@@ -121,6 +123,7 @@ namespace Tessa
             Path = path;
             Name = System.IO.Path.GetFileName(path.TrimEnd('\\'));
             if (string.IsNullOrEmpty(Name)) Name = path;
+            IsDir = Directory.Exists(path);
             Icon = MakeIcon(path);
         }
 

@@ -3,6 +3,16 @@
 En yeni sürüm en üstte. Tessa açıksa güncellemek için: adaya sağ tıkla > Ayarlar > Güncelle.
 Tüm sürümler: [Releases](https://github.com/yunemgo/tessa-win/releases)
 
+## v19 (2026-12-03)
+- Raf artık masaüstündeki dosyalar gibi çalışıyor: boş yerde basılı tutup sürükleyerek seçim, Ctrl+tık, Shift+tık, Ctrl+A. Boşa tıklayınca seçim kalkıyor, seçili öğeler daha belirgin.
+- Raftaki öğeleri (birden fazla da olur) cihaz kartına sürükleyince o cihaza gidiyor; bırakırken kart vurgulanıyor.
+- Klasörler de gönderilebiliyor: içindeki dosyalar tek tek gider. 50'den fazla dosya varsa "Tek tek / Zip olarak" diye soruyor.
+- Raftaki öğeler masaüstüne, Explorer'a, WhatsApp'a, Chrome'a sürüklenebiliyor; kopyalanıyor, raftan silinmiyor.
+- Raftaki klasöre çift tıklayınca (ya da Enter) içi rafta açılıyor; içindeki dosyalar da seçilip sürüklenebiliyor. Geri butonu ya da Backspace ile dönülüyor.
+- Kısayollar: Delete raftan kaldırır (dosya silinmez), Enter açar, Ctrl+C dosyaları kopyalar (Explorer'da Ctrl+V ile yapıştırılır).
+- Sağ tık menüsüne "Kopyala", "Explorer'da aç" ve klasör içindeyken "Rafa ekle" eklendi; "Gönder" altında cihazlar listeleniyor.
+- Sürükleme sırasında ada kapanmıyor.
+
 ## v18 (2026-12-03)
 - Tam ekranda iki aşamalı açılma: imleç üst ortaya gelince önce küçük ada görünür, biraz bekleyince tam açılır.
 

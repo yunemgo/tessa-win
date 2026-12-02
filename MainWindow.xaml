@@ -641,7 +641,10 @@
                                     <DockPanel Margin="2,0,2,6">
                                         <Button x:Name="ViewBtn" DockPanel.Dock="Right" Style="{StaticResource PillBtn}" Click="ShelfView_Click"
                                                 Content="Büyük simge" ToolTip="Görünümü değiştir: büyük simge / küçük simge / liste"/>
-                                        <TextBlock Text="Raf" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource SubFg}" VerticalAlignment="Center"/>
+                                        <Button x:Name="ShelfBack" DockPanel.Dock="Left" Style="{StaticResource IconBtn}" Width="24" Height="24" FontSize="10"
+                                                Content="&#xE72B;" Margin="0,0,6,0" Visibility="Collapsed" Click="ShelfBack_Click" ToolTip="Geri (Backspace)"/>
+                                        <TextBlock x:Name="ShelfTitle" Text="Raf" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource SubFg}"
+                                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                     </DockPanel>
                                     <TextBlock x:Name="ShelfHint" Grid.Row="1" TextAlignment="Center" Foreground="{DynamicResource SubFg}" FontSize="12"
                                                HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -650,11 +653,12 @@
                                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                              ScrollViewer.VerticalScrollBarVisibility="Hidden"
                                              SelectionMode="Extended"
-                                             MouseDoubleClick="Shelf_DoubleClick"
                                              PreviewMouseLeftButtonDown="Shelf_PreviewDown"
                                              PreviewMouseLeftButtonUp="Shelf_PreviewUp"
                                              PreviewMouseRightButtonDown="Shelf_PreviewRightDown"
-                                             PreviewMouseMove="Shelf_PreviewMove">
+                                             PreviewMouseMove="Shelf_PreviewMove"
+                                             MouseEnter="Shelf_MouseEnter"
+                                             ScrollViewer.CanContentScroll="False">
                                         <ListBox.Resources>
                                             <ItemsPanelTemplate x:Key="PanWrap"><WrapPanel/></ItemsPanelTemplate>
                                             <ItemsPanelTemplate x:Key="PanStack"><StackPanel/></ItemsPanelTemplate>
@@ -685,7 +689,8 @@
                                                 <Setter Property="Template">
                                                     <Setter.Value>
                                                         <ControlTemplate TargetType="ListBoxItem">
-                                                            <Border x:Name="b" Background="Transparent" CornerRadius="14" Padding="6" Margin="2">
+                                                            <Border x:Name="b" Background="Transparent" CornerRadius="14" Padding="4" Margin="2"
+                                                                    BorderThickness="2" BorderBrush="Transparent">
                                                                 <ContentPresenter/>
                                                             </Border>
                                                             <ControlTemplate.Triggers>
@@ -694,6 +699,7 @@
                                                                 </Trigger>
                                                                 <Trigger Property="IsSelected" Value="True">
                                                                     <Setter TargetName="b" Property="Background" Value="{DynamicResource AccentSoft}"/>
+                                                                    <Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource Accent}"/>
                                                                 </Trigger>
                                                             </ControlTemplate.Triggers>
                                                         </ControlTemplate>
@@ -703,15 +709,23 @@
                                         </ListBox.ItemContainerStyle>
                                         <ListBox.ContextMenu>
                                             <ContextMenu x:Name="ShelfMenu" Opened="ShelfMenu_Opened">
-                                                <MenuItem Header="Aç" Click="Shelf_Open"/>
+                                                <MenuItem Header="Aç (Enter)" Click="Shelf_Open"/>
                                                 <MenuItem x:Name="SendMenu" Header="Gönder"/>
+                                                <MenuItem Header="Kopyala (Ctrl+C)" Click="Shelf_Copy"/>
                                                 <MenuItem Header="Dosya konumunu göster" Click="Shelf_ShowInFolder"/>
-                                                <Separator/>
-                                                <MenuItem Header="Raftan kaldır (Delete)" Click="Shelf_Remove"/>
-                                                <MenuItem Header="Rafı temizle" Click="Shelf_Clear"/>
+                                                <MenuItem x:Name="MenuExplorer" Header="Explorer'da aç" Click="Shelf_OpenExplorer"/>
+                                                <MenuItem x:Name="MenuAddShelf" Header="Rafa ekle" Click="Shelf_AddFromFolder"/>
+                                                <Separator x:Name="MenuSep"/>
+                                                <MenuItem x:Name="MenuRemove" Header="Raftan kaldır (Delete)" Click="Shelf_Remove"/>
+                                                <MenuItem x:Name="MenuClear" Header="Rafı temizle" Click="Shelf_Clear"/>
                                             </ContextMenu>
                                         </ListBox.ContextMenu>
                                     </ListBox>
+                                    <Canvas x:Name="ShelfBand" Grid.Row="1" IsHitTestVisible="False" ClipToBounds="True"
+                                            MouseMove="Band_Move" MouseLeftButtonUp="Band_Up" LostMouseCapture="Band_Lost">
+                                        <Rectangle x:Name="BandRect" Visibility="Collapsed" RadiusX="3" RadiusY="3" StrokeThickness="1"
+                                                   Stroke="{DynamicResource Accent}" Fill="{DynamicResource AccentSoft}" Opacity="0.8"/>
+                                    </Canvas>
                                 </Grid>
                             </Border>
 
@@ -1031,7 +1045,7 @@
                         Background="{DynamicResource IslandBg}" BorderBrush="{DynamicResource AccentStrong}" BorderThickness="1">
                     <DockPanel>
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button Style="{StaticResource AccentBtn}" Content="PDF" Click="Ask_Pdf"/>
+                            <Button x:Name="AskYesBtn" Style="{StaticResource AccentBtn}" Content="PDF" Click="Ask_Pdf"/>
                             <Button x:Name="AskOrigBtn" Style="{StaticResource PillBtn}" Content="Orijinal" Click="Ask_Orig" Margin="0"/>
                         </StackPanel>
                         <TextBlock x:Name="AskPdfText" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0"/>
