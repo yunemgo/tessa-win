@@ -602,22 +602,59 @@ namespace Tessa
             _clipDebounce.Tick += (s, e) => { _clipDebounce.Stop(); AutoSendClipboard(); };
         }
 
+        string _tabletKey;
+
+        /// <summary>Her eşleşmiş cihaz için ad + durum satırı; sadece bir şey değişince yeniden çizer.</summary>
+        void RenderTabletDevices(List<BridgeServer.DeviceInfo> snap)
+        {
+            var key = string.Join("|", snap.Select(d => $"{d.Token}:{d.Name}:{d.Online}:{d.Pending}"));
+            if (key == _tabletKey) return;
+            _tabletKey = key;
+            TabletDevices.Children.Clear();
+            foreach (var d in snap)
+            {
+                var box = new StackPanel { Margin = new Thickness(0, 4, 0, 2) };
+                box.Children.Add(new TextBlock { Text = d.Name, FontSize = 12, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+                var st = new TextBlock
+                {
+                    Text = (d.Online ? "Bağlı" : "Bekleniyor (kapalı ya da ağda değil)") + (d.Pending > 0 ? $" · {d.Pending} dosya sırada" : ""),
+                    FontSize = 11,
+                    TextWrapping = TextWrapping.Wrap,
+                };
+                st.SetResourceReference(TextBlock.ForegroundProperty, "SubFg");
+                box.Children.Add(st);
+                TabletDevices.Children.Add(box);
+            }
+        }
+
+        /// <summary>Parmak izi kısa gösterilir; tıklayınca 64 karakterlik tamamı panoya kopyalanır.</summary>
+        void Fp_Click(object s, MouseButtonEventArgs e)
+        {
+            try { Clipboard.SetText(_bridge.Fingerprint); Flash("Parmak izi kopyalandı"); }
+            catch { Flash("Kopyalanamadı"); }
+        }
+
+        /// <summary>Ayarlar kartlarında fare tekeri her yerde (takvim adres kutusunun üstünde de) kartı kaydırır.</summary>
+        void SettingsScroll_Wheel(object s, MouseWheelEventArgs e)
+        {
+            var sv = (ScrollViewer)s;
+            if (sv.ScrollableHeight <= 0) return;
+            sv.ScrollToVerticalOffset(sv.VerticalOffset - e.Delta / 3.0);
+            e.Handled = true;
+        }
+
         void RefreshBridgeUi()
         {
             var snap = _bridge.Snapshot();
             bool paired = snap.Count > 0;
-            string st;
-            if (!paired)
-                st = "Eşleşme kodu: " + _bridge.PairCode + "\nPC: " + BridgeServer.LocalIps()
-                    + (string.IsNullOrEmpty(_bridge.FingerprintShort) ? "" : "\nGüvenlik parmak izi: " + _bridge.FingerprintShort);
-            else if (_bridge.Online)
-                st = "Bağlı: " + _bridge.OnlineNames;
-            else
-                st = "Bekleniyor: " + _bridge.AllNames + " (kapalı ya da ağda değil)";
-            if (paired && _bridge.Pending > 0) st += $"\n{_bridge.Pending} dosya sırada";
-            if (paired) st += "\nYeni cihaz kodu: " + _bridge.PairCode;
-            if (!string.IsNullOrEmpty(_bridge.FingerprintShort)) st += "\nGüvenlik parmak izi: " + _bridge.FingerprintShort;
+            // Ayarlar > Genel > Tablet: cihazlar alt alta, sonra kod / PC adresi / parmak izi
+            RenderTabletDevices(snap);
+            string st = (paired ? "Yeni cihaz kodu: " : "Eşleşme kodu: ") + _bridge.PairCode
+                + "\nPC: " + BridgeServer.LocalIps();
             if (SyncStatus.Text != st) SyncStatus.Text = st;
+            var fp = string.IsNullOrEmpty(_bridge.FingerprintShort) ? "" : "Güvenlik parmak izi: " + _bridge.FingerprintShort + "  (kopyala)";
+            if (FpText.Text != fp) FpText.Text = fp;
+            FpText.Visibility = fp.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
             // Raf sekmesindeki cihaz kartları
             var key = string.Join("|", snap.Select(d => d.Token + ":" + d.Name));
@@ -1155,6 +1192,7 @@ namespace Tessa
 
         IntPtr WndProc(IntPtr hwnd, int msg, IntPtr w, IntPtr l, ref bool handled)
         {
+            if (msg == 0x0312 && (w.ToInt32() == HotkeyId || w.ToInt32() == HotkeyPasteId)) ShowIfHidden();
             if (msg == 0x0312 && w.ToInt32() == HotkeyId) { _ = ScreenshotToTablet(); handled = true; }
             else if (msg == 0x0312 && w.ToInt32() == HotkeyPasteId) { PasteToTablet(); handled = true; }
             else if (msg == 0x031D) { _clipDebounce.Stop(); _clipDebounce.Start(); } // WM_CLIPBOARDUPDATE
@@ -1872,6 +1910,16 @@ namespace Tessa
             if (!IsVisible) Show();
             Reposition();
             Activate();
+        }
+
+        /// <summary>Kısayol tuşuyla gizli ada geri gelir; o an kullanılan programdan odağı çalmaz.</summary>
+        void ShowIfHidden()
+        {
+            if (IsVisible) return;
+            ShowActivated = false;
+            Show();
+            ShowActivated = true;
+            Reposition();
         }
 
         /// <summary>Tray'den açılınca fare uzakta olduğu için ada hemen kapanmasın: 6 sn açık kalır.</summary>

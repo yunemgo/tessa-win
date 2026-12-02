@@ -187,6 +187,81 @@
             <Setter Property="Padding" Value="14,12"/>
         </Style>
 
+        <!-- İnce, temaya uygun dikey kaydırma çubuğu (Ayarlar kartları) -->
+        <Style x:Key="BarPage" TargetType="RepeatButton">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="IsTabStop" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RepeatButton">
+                        <Border Background="Transparent"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="BarThumb" TargetType="Thumb">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Thumb">
+                        <Border x:Name="t" CornerRadius="3" Background="{DynamicResource SubFg}" Opacity="0.45"/>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="t" Property="Opacity" Value="0.8"/>
+                            </Trigger>
+                            <Trigger Property="IsDragging" Value="True">
+                                <Setter TargetName="t" Property="Background" Value="{DynamicResource Accent}"/>
+                                <Setter TargetName="t" Property="Opacity" Value="1"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="ThinBar" TargetType="ScrollBar">
+            <Setter Property="Width" Value="6"/>
+            <Setter Property="MinWidth" Value="0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollBar">
+                        <Track x:Name="PART_Track" IsDirectionReversed="True">
+                            <Track.DecreaseRepeatButton>
+                                <RepeatButton Style="{StaticResource BarPage}" Command="ScrollBar.PageUpCommand"/>
+                            </Track.DecreaseRepeatButton>
+                            <Track.Thumb>
+                                <Thumb Style="{StaticResource BarThumb}"/>
+                            </Track.Thumb>
+                            <Track.IncreaseRepeatButton>
+                                <RepeatButton Style="{StaticResource BarPage}" Command="ScrollBar.PageDownCommand"/>
+                            </Track.IncreaseRepeatButton>
+                        </Track>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="ThinScroll" TargetType="ScrollViewer">
+            <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+            <Setter Property="HorizontalScrollBarVisibility" Value="Disabled"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollViewer">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <ScrollContentPresenter x:Name="PART_ScrollContentPresenter" CanContentScroll="{TemplateBinding CanContentScroll}"
+                                                    Margin="{TemplateBinding Padding}"/>
+                            <ScrollBar x:Name="PART_VerticalScrollBar" Grid.Column="1" Style="{StaticResource ThinBar}" Margin="6,2,0,2"
+                                       Value="{TemplateBinding VerticalOffset}" Maximum="{TemplateBinding ScrollableHeight}"
+                                       ViewportSize="{TemplateBinding ViewportHeight}"
+                                       Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}"/>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <Style x:Key="FillRepeat" TargetType="RepeatButton">
             <Setter Property="Focusable" Value="False"/>
             <Setter Property="Template">
@@ -746,15 +821,18 @@
                                 <ColumnDefinition Width="215"/>
                             </Grid.ColumnDefinitions>
 
-                            <Border Style="{StaticResource Card}">
+                            <Border Style="{StaticResource Card}" Padding="14,12,8,12">
+                                <ScrollViewer Style="{StaticResource ThinScroll}" PreviewMouseWheel="SettingsScroll_Wheel">
                                 <StackPanel>
                                     <TextBlock Text="Tema" Style="{StaticResource Label}"/>
                                     <WrapPanel x:Name="ThemePanel" Margin="0,10,0,0"/>
-                                    <TextBlock x:Name="ThemeName" FontSize="12" Margin="2,6,0,0"/>
+                                    <TextBlock x:Name="ThemeName" FontSize="12" Margin="2,6,0,0" TextWrapping="Wrap"/>
                                 </StackPanel>
+                                </ScrollViewer>
                             </Border>
 
-                            <Border Grid.Column="2" Style="{StaticResource Card}">
+                            <Border Grid.Column="2" Style="{StaticResource Card}" Padding="14,12,8,12">
+                                <ScrollViewer Style="{StaticResource ThinScroll}" PreviewMouseWheel="SettingsScroll_Wheel">
                                 <DockPanel>
                                     <DockPanel DockPanel.Dock="Top">
                                         <Button DockPanel.Dock="Right" Style="{StaticResource PillBtn}" Content="Nasıl?" Click="Cal_Help" Margin="0"/>
@@ -767,20 +845,27 @@
                                         <TextBlock x:Name="CalSettingsStatus" FontSize="11" Foreground="{DynamicResource SubFg}"
                                                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                     </DockPanel>
-                                    <TextBox x:Name="CalUrls" Style="{StaticResource Box}" Width="Auto" Height="Auto"
+                                    <TextBox x:Name="CalUrls" Style="{StaticResource Box}" Width="Auto" Height="Auto" MinHeight="90"
                                              TextAlignment="Left" VerticalContentAlignment="Top" FontSize="11"
                                              AcceptsReturn="True" TextWrapping="NoWrap"
                                              HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"/>
                                 </DockPanel>
+                                </ScrollViewer>
                             </Border>
 
-                            <Border Grid.Column="4" Style="{StaticResource Card}">
+                            <Border Grid.Column="4" Style="{StaticResource Card}" Padding="14,12,8,12">
+                                <ScrollViewer Style="{StaticResource ThinScroll}" PreviewMouseWheel="SettingsScroll_Wheel">
                                 <StackPanel>
                                     <TextBlock Text="Genel" Style="{StaticResource Label}"/>
                                     <CheckBox x:Name="StartupCheck" Content="Windows ile başlat" Style="{StaticResource Toggle}"
                                               Margin="0,8,0,0" Click="Startup_Click"/>
                                     <TextBlock Text="Tablet" Style="{StaticResource Label}" Margin="0,12,0,0"/>
-                                    <TextBlock x:Name="SyncStatus" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,4" MaxHeight="64"/>
+                                    <!-- Her eşleşmiş cihaz için alt alta bir bölüm (koddan doldurulur) -->
+                                    <StackPanel x:Name="TabletDevices"/>
+                                    <TextBlock x:Name="SyncStatus" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,2"/>
+                                    <TextBlock x:Name="FpText" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,6" Cursor="Hand"
+                                               Foreground="{DynamicResource SubFg}" Visibility="Collapsed"
+                                               ToolTip="Tıkla: parmak izinin tamamını kopyala" MouseLeftButtonUp="Fp_Click"/>
                                     <WrapPanel>
                                         <Button Style="{StaticResource AccentBtn}" Content="Alınanlar" Click="Sync_OpenRoot" Margin="0,0,4,4"/>
                                         <Button Style="{StaticResource PillBtn}" Content="Klasör seç" Click="Inbox_Choose" Margin="0,0,4,4"
@@ -791,6 +876,7 @@
                                                 ToolTip="Yeni sürüm var mı diye bakar, varsa indirip yeniden başlatır"/>
                                     </WrapPanel>
                                 </StackPanel>
+                                </ScrollViewer>
                             </Border>
                         </Grid>
                     </Grid>
