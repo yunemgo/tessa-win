@@ -875,6 +875,9 @@
                                         <Button x:Name="UpdateBtn" Style="{StaticResource PillBtn}" Content="Güncelle" Click="Update_Click" Margin="0,0,4,4"
                                                 ToolTip="Yeni sürüm var mı diye bakar, varsa indirip yeniden başlatır"/>
                                     </WrapPanel>
+                                    <!-- Güncelleme ilerlemesi / hata (hata ve yol update.log'da da var) -->
+                                    <TextBlock x:Name="UpdateStatus" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0"
+                                               Visibility="Collapsed" MouseLeftButtonUp="UpdateStatus_Click"/>
                                 </StackPanel>
                                 </ScrollViewer>
                             </Border>

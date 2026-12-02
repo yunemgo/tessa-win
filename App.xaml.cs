@@ -9,6 +9,8 @@ namespace Tessa
 
         protected override void OnStartup(StartupEventArgs e)
         {
+            // Güncellemeden sonra açıldıysak eski sürecin kapanmasını bekle (tek örnek kilidi ve port serbest kalsın)
+            Updater.OnStartup(e.Args);
             _mutex = new Mutex(true, "Tessa_SingleInstance", out bool isNew);
             if (!isNew) { Shutdown(); return; }
             base.OnStartup(e);

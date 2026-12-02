@@ -1231,33 +1231,63 @@ namespace Tessa
                     Flash("Yeni sürüm var: Ayarlar > Güncelle", 6);
                 }
             }
-            catch { _lastUpdCheck = DateTime.Now.AddHours(-5.5); } // internet yoksa 30 dk sonra tekrar dene
+            catch { _lastUpdCheck = DateTime.Now.AddHours(-5.5); } // internet yoksa 30 dk sonra tekrar dene (hata update.log'da)
         }
+
+        bool _updating;
 
         async void Update_Click(object s, RoutedEventArgs e)
         {
+            if (_updating) return; // indirme sürerken ikinci tıklama yeni indirme başlatmasın
+            _updating = true;
+            UpdateStatus.Visibility = Visibility.Collapsed;
             try
             {
-                if (_upd == null)
-                {
-                    UpdateBtn.Content = "Denetleniyor...";
-                    var i = await Updater.LatestAsync();
-                    if (i != null && i.Build > Updater.Current) _upd = i;
-                }
+                // Her tıklamada güncel bilgi al (eski bilgiyle yanlış sürüm indirilmesin)
+                UpdateBtn.Content = "Denetleniyor...";
+                var i = await Updater.LatestAsync();
+                _upd = i != null && i.Build > Updater.Current ? i : null;
                 if (_upd == null)
                 {
                     UpdateBtn.Content = $"Güncel (v{Updater.Current})";
                     return;
                 }
                 UpdateBtn.Content = "İndiriliyor...";
-                await Updater.DownloadAndRestart(_upd);
+                ShowUpdateStatus($"v{_upd.Build} indiriliyor...", false);
+                var file = await Updater.DownloadAsync(_upd, (done, total, speed) => Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    int pct = total > 0 ? (int)(done * 100 / total) : 0;
+                    UpdateBtn.Content = $"İndiriliyor %{pct}";
+                    var t = $"v{_upd?.Build} indiriliyor: {done / 1048576.0:0.0} / {total / 1048576.0:0.0} MB";
+                    if (speed > 1) t += $" · {speed / 1048576.0:0.00} MB/sn · ~{FmtTime((total - done) / speed)}";
+                    ShowUpdateStatus(t, false);
+                })));
+                UpdateBtn.Content = "Yeniden başlatılıyor...";
+                ShowUpdateStatus("İndirme tamam, Tessa yeniden başlıyor...", false);
+                await Task.Delay(300); // yazı görünsün
+                Updater.ApplyAndRestart(file);
             }
             catch (Exception ex)
             {
-                _upd = null;
                 UpdateBtn.Content = "Hata, tekrar dene";
-                Flash("Güncelleme hatası: " + ex.Message, 6);
+                ShowUpdateStatus("Güncelleme hatası: " + ex.Message + "\nAyrıntı: " + Updater.LogPath, true);
             }
+            finally { _updating = false; }
+        }
+
+        /// <summary>Ayarlar > Genel'de butonların altındaki güncelleme durumu / hata satırı.</summary>
+        void ShowUpdateStatus(string text, bool error)
+        {
+            UpdateStatus.Text = text;
+            UpdateStatus.SetResourceReference(TextBlock.ForegroundProperty, error ? "Accent" : "SubFg");
+            UpdateStatus.Visibility = Visibility.Visible;
+            UpdateStatus.ToolTip = error ? "Tıkla: güncelleme kaydını (update.log) aç" : null;
+            UpdateStatus.Cursor = error ? Cursors.Hand : null;
+        }
+
+        void UpdateStatus_Click(object s, MouseButtonEventArgs e)
+        {
+            if (File.Exists(Updater.LogPath)) OpenPath(Updater.LogPath);
         }
 
         void Pair_Reset(object s, RoutedEventArgs e)
