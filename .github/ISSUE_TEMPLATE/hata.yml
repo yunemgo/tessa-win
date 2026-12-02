@@ -1,0 +1,35 @@
+name: Hata bildirimi
+description: Tessa Win'de bir şey çalışmıyor
+labels: [bug]
+body:
+  - type: input
+    id: surum
+    attributes:
+      label: Tessa Win sürümü
+      description: Ayarlar sayfasının altında yazar (ör. v13)
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows sürümü
+      placeholder: Windows 11 23H2
+    validations:
+      required: true
+  - type: dropdown
+    id: ag
+    attributes:
+      label: Ağ türü
+      options: [Ev Wi-Fi, Telefon hotspot, Okul/iş Wi-Fi, Kablolu, Bilmiyorum]
+  - type: input
+    id: cihaz
+    attributes:
+      label: Eşleşen cihaz (varsa)
+      placeholder: Samsung Galaxy A54, Android 14, Tessa Phone v11
+  - type: textarea
+    id: ne-oldu
+    attributes:
+      label: Ne yapmaya çalıştın, ne oldu?
+      description: Adım adım yaz. Ekran görüntüsünü buraya sürükleyebilirsin.
+    validations:
+      required: true
