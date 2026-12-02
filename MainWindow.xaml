@@ -1,7 +1,7 @@
 <Window x:Class="Tessa.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Tessa Win" Width="840" Height="360" PreviewKeyDown="Window_PreviewKeyDown"
+        Title="Tessa" Icon="Tessa.ico" Width="840" Height="360" PreviewKeyDown="Window_PreviewKeyDown"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         Topmost="True" ShowInTaskbar="False" ResizeMode="NoResize"
         FontFamily="Segoe UI Variable Text, Segoe UI" Foreground="{DynamicResource Fg}">

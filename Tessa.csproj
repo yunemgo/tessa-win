@@ -9,6 +9,12 @@
     <AssemblyName>Tessa-Win</AssemblyName>
     <Version>1.0.0</Version>
     <RootNamespace>Tessa</RootNamespace>
+    <!-- Exe simgesi ve Windows'ta görünen ad (Görev Yöneticisi, arama, "Birlikte aç", bildirim ayarları) -->
+    <ApplicationIcon>Tessa.ico</ApplicationIcon>
+    <AssemblyTitle>Tessa</AssemblyTitle>
+    <Product>Tessa</Product>
+    <Description>Tessa</Description>
+    <Company>Tessa</Company>
     <!-- Kullanıcının .NET kurmasına gerek kalmasın: çalışma ortamı exe'nin içinde -->
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
@@ -23,5 +29,7 @@
   <ItemGroup>
     <!-- Dizüstü ekran parlaklığı (WMI) için -->
     <PackageReference Include="System.Management" Version="8.0.0" />
+    <!-- Pencere simgesi için exe'nin içine gömülür -->
+    <Resource Include="Tessa.ico" />
   </ItemGroup>
 </Project>
