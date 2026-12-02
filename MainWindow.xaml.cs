@@ -189,7 +189,7 @@ namespace Tessa
         {
             bool menuOpen = IslandMenu.IsOpen || ShelfMenu.IsOpen || (_outMenu != null && _outMenu.IsOpen);
             bool typing = Keyboard.FocusedElement is TextBox tb && tb.IsKeyboardFocusWithin && IsActive;
-            if (Island.IsMouseOver || menuOpen || _dragOver || _draggingOut || typing || _ask != null || DateTime.Now < _notifyUntil || WizOpen) return;
+            if (Island.IsMouseOver || menuOpen || _dragOver || _draggingOut || typing || _ask != null || _confirming || DateTime.Now < _notifyUntil || WizOpen) return;
             _collapse.Stop();
             Collapse();
         }
@@ -1309,8 +1309,20 @@ namespace Tessa
             if (File.Exists(Updater.LogPath)) OpenPath(Updater.LogPath);
         }
 
+        bool _confirming;
+
         void Pair_Reset(object s, RoutedEventArgs e)
         {
+            bool ok;
+            _confirming = true;
+            try
+            {
+                ok = Confirm.Ask(this,
+                    "Tüm eşleşmiş cihazlar silinecek, her birini yeniden eşleştirmen gerekecek. Emin misin?",
+                    "Sıfırla");
+            }
+            finally { _confirming = false; }
+            if (!ok) return;
             _bridge.Unpair();
             RefreshBridgeUi();
             TabletStatus.Text = "Eşleşme sıfırlandı. Ayarlar'daki kodu tablete gir";
