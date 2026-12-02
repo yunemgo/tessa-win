@@ -8,6 +8,19 @@ using System.Windows.Threading;
 namespace Tessa
 {
     /// <summary>
+    /// Tam ekranda adanın geri gelme süreleri (milisaniye). Sadece tam ekranda kullanılır; ayarlamak için burayı değiştir.
+    /// </summary>
+    static class PeekTiming
+    {
+        /// <summary>İmleç ekranın üst ortasında bu kadar kalınca gizli ada küçük (kapalı) haliyle görünür.</summary>
+        public const int ShowDwellMs = 300;
+        /// <summary>İmleç küçük adanın üstünde bu kadar daha kalınca ada büyüyüp açılır.</summary>
+        public const int ExpandDwellMs = 600;
+        /// <summary>Fare küçük adadan uzaklaştıktan bu kadar sonra ada tekrar gizlenir.</summary>
+        public const int HideDelayMs = 400;
+    }
+
+    /// <summary>
     /// Adanın her zaman üstte kalması ve sadece gerçek tam ekranda gizlenmesi.
     ///  - Windows (explorer) bazen topmost pencereleri normal pencerelerin altına itiyor; WS_EX_TOPMOST bayrağı
     ///    kaldığı için WPF bunu fark etmiyor. 500 ms'de bir (ve ön plan penceresi değişince hemen) üstümüzde
@@ -15,7 +28,10 @@ namespace Tessa
     ///  - Tam ekran: ön plandaki pencere adanın monitörünü tamamen kaplıyorsa. Başlık çubuğu olan pencere ve
     ///    masaüstü/görev çubuğu asla tam ekran sayılmaz; büyütülmüş (IsZoomed) pencere de sayılmaz (otomatik gizlenen
     ///    görev çubuğunda monitörü kaplar), tek istisna büyütülmüş Chrome'da F11 (bkz. IsFullscreen).
-    ///  - Tam ekranda ada saydamlaşır (tıklamalar alttaki pencereye geçer); imleç üst ortada ~0,3 sn durursa açılır.
+    ///  - Tam ekranda ada saydamlaşır (tıklamalar alttaki pencereye geçer). İki aşamalı geri gelme (süreler PeekTiming):
+    ///    imleç üst ortada bekleyince önce küçük ada görünür, küçük adanın üstünde beklemeye devam edince açılır.
+    ///    Fare uzaklaşınca sırayla: açıksa küçülür (normal kapanma), sonra gizlenir. Tam ekranda fare değince
+    ///    hemen açılmaz (Island_MouseEnter), tam ekran dışında davranış aynıdır.
     /// </summary>
     public partial class MainWindow
     {
@@ -25,8 +41,9 @@ namespace Tessa
         WinEventProc _fgProc; // GC toplamasın
         IntPtr _fgHook;
         bool _fs, _fsHidden, _announcing, _timerMissed;
+        bool _peekShown; // tam ekranda üst ortadan çağrılan küçük ada görünüyor
         int _missedFiles;
-        DateTime _peekSince = DateTime.MinValue;
+        DateTime _peekSince = DateTime.MinValue, _overSince = DateTime.MinValue, _leaveSince = DateTime.MinValue;
 
         /// <summary>Test/hata ayıklama için: tam ekran olarak algılandı mı, ada gizli mi.</summary>
         internal bool IsFullscreenHidden => _fsHidden;
@@ -66,7 +83,10 @@ namespace Tessa
                 _fs = fs;
             }
 
-            bool wantHidden = _fs && !_expanded && !_announcing && !_dragOver && !_draggingOut
+            if (_fs) { if (!_peekTimer.IsEnabled) _peekTimer.Start(); }
+            else if (_peekTimer.IsEnabled || _peekShown) { _peekTimer.Stop(); _peekShown = false; ResetPeek(); }
+
+            bool wantHidden = _fs && !_expanded && !_peekShown && !_announcing && !_dragOver && !_draggingOut
                               && _ask == null && !_confirming && !WizOpen;
             SetFsHidden(wantHidden);
 
@@ -87,9 +107,9 @@ namespace Tessa
             _fsHidden = hide;
             DevMode.Log(hide ? "ada gizlendi" : "ada gorunur");
             Island.BeginAnimation(OpacityProperty, new DoubleAnimation(hide ? 0 : 1, TimeSpan.FromMilliseconds(hide ? 180 : 140)));
-            if (hide) { _peekSince = DateTime.MinValue; _peekTimer.Start(); return; }
+            ResetPeek();
+            if (hide) return;
 
-            _peekTimer.Stop();
             RaiseTop(Hwnd);
             if (!_fs && !_expanded) ShowMissedSummary(); // tam ekrandan çıkıldı
         }
@@ -105,37 +125,74 @@ namespace Tessa
         }
 
         // ---------- Üst ortaya imleçle geri getirme ----------
+        void ResetPeek() { _peekSince = _overSince = _leaveSince = DateTime.MinValue; }
+
+        static bool Elapsed(ref DateTime since, int ms)
+        {
+            if (since == DateTime.MinValue) { since = DateTime.Now; return false; }
+            return (DateTime.Now - since).TotalMilliseconds >= ms;
+        }
+
+        /// <summary>Sadece tam ekranda çalışır (100 ms). Aşamalar: gizli -> küçük ada -> açık ada, geri dönüş ters sırada.</summary>
         void PeekTick()
         {
-            if (!_fsHidden) { _peekTimer.Stop(); return; }
-            var h = Hwnd;
-            if (!GetCursorPos(out var p) || !GetWindowRect(h, out var wr)) return;
-            var mon = MonitorFromWindow(h, 2);
-            var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
-            if (!GetMonitorInfo(mon, ref mi)) return;
+            if (!_fs) { _peekTimer.Stop(); _peekShown = false; ResetPeek(); return; }
+            if (_expanded) { ResetPeek(); return; } // açıkken kapanmayı normal _collapse yapar
 
+            bool zone = CursorInTopZone();
+            if (_fsHidden)
+            {
+                // 1. aşama: üst ortada bekle -> küçük ada
+                _overSince = _leaveSince = DateTime.MinValue;
+                if (!zone) { _peekSince = DateTime.MinValue; return; }
+                if (!Elapsed(ref _peekSince, PeekTiming.ShowDwellMs)) return;
+                DevMode.Log("ust orta: kucuk ada");
+                _peekShown = true;
+                GuardTick();
+                return;
+            }
+
+            // Küçük ada görünüyor (üst ortadan çağrıldı ya da duyuru)
+            if (zone || CursorOverIsland())
+            {
+                _leaveSince = DateTime.MinValue;
+                // 2. aşama: küçük adanın üstünde beklemeye devam -> açıl
+                if (!Elapsed(ref _overSince, PeekTiming.ExpandDwellMs)) return;
+                _overSince = DateTime.MinValue;
+                DevMode.Log("kucuk adanin ustunde: aciliyor");
+                if (_missedFiles > 0)
+                {
+                    TabShelf.IsChecked = true;
+                    TabletStatus.Text = _missedFiles == 1 ? "1 dosya geldi" : _missedFiles + " dosya geldi";
+                    _missedFiles = 0;
+                }
+                if (_timerMissed) { TabTimer.IsChecked = true; _timerMissed = false; }
+                Expand();
+                _collapse.Start(); // fare uzaklaşınca normal kapanma; sonra küçük ada, sonra gizlenme
+                return;
+            }
+
+            _overSince = DateTime.MinValue;
+            if (!_peekShown) return;
+            // Fare uzaklaştı: küçük ada bir süre sonra gizlenir
+            if (!Elapsed(ref _leaveSince, PeekTiming.HideDelayMs)) return;
+            DevMode.Log("fare uzakta: kucuk ada gizleniyor");
+            _peekShown = false;
+            GuardTick();
+        }
+
+        /// <summary>İmleç adanın monitöründe en üst satırda, adanın ortasına yakın mı.</summary>
+        bool CursorInTopZone()
+        {
+            var h = Hwnd;
+            if (!GetCursorPos(out var p) || !GetWindowRect(h, out var wr)) return false;
+            var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+            if (!GetMonitorInfo(MonitorFromWindow(h, 2), ref mi)) return false;
             int cx = (wr.L + wr.R) / 2;
             double scale = PresentationSource.FromVisual(this)?.CompositionTarget?.TransformToDevice.M11 ?? 1;
             int half = (int)(CW * scale / 2) + (int)(30 * scale);
-            bool inZone = p.Y <= mi.rcMonitor.T + (int)(3 * scale) && Math.Abs(p.X - cx) <= half
-                          && p.X >= mi.rcMonitor.L && p.X < mi.rcMonitor.R;
-            if (!inZone) { _peekSince = DateTime.MinValue; return; }
-            if (_peekSince == DateTime.MinValue) { _peekSince = DateTime.Now; return; }
-            if ((DateTime.Now - _peekSince).TotalMilliseconds < 300) return;
-
-            _peekSince = DateTime.MinValue;
-            DevMode.Log("ust orta: ada aciliyor");
-            if (_missedFiles > 0)
-            {
-                TabShelf.IsChecked = true;
-                TabletStatus.Text = _missedFiles == 1 ? "1 dosya geldi" : _missedFiles + " dosya geldi";
-                _missedFiles = 0;
-            }
-            if (_timerMissed) { TabTimer.IsChecked = true; _timerMissed = false; }
-            _notifyUntil = DateTime.Now.AddSeconds(1.5); // fareyi adaya indirmeye vakit kalsın
-            Expand();          // _expanded olunca GuardTick adayı gösterir
-            GuardTick();
-            _collapse.Start(); // fare adaya girmezse kendiliğinden kapanır, sonra tekrar gizlenir
+            return p.Y <= mi.rcMonitor.T + (int)(3 * scale) && Math.Abs(p.X - cx) <= half
+                   && p.X >= mi.rcMonitor.L && p.X < mi.rcMonitor.R;
         }
 
         /// <summary>

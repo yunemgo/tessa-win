@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Media;
@@ -151,6 +151,7 @@ namespace Tessa
             if (_expanded) return;
             CancelAnnounce();
             _expanded = true;
+            DevMode.Log("expand");
             if (_fsHidden) GuardTick(); // tam ekranda gizliyse görünür olsun
             Animate(EW, EH, 420, new BackEase { Amplitude = 0.3, EasingMode = EasingMode.EaseOut });
             Island.CornerRadius = new CornerRadius(0, 0, 28, 28);
@@ -166,6 +167,7 @@ namespace Tessa
         {
             if (!_expanded) return;
             _expanded = false;
+            DevMode.Log("collapse");
             ShowDay(false); // sonraki açılışta yine sistem paneli görünsün
             Animate(CW, CH, 300, new CubicEase { EasingMode = EasingMode.EaseInOut });
             Island.CornerRadius = new CornerRadius(0, 0, 16, 16);
@@ -197,7 +199,11 @@ namespace Tessa
             Collapse();
         }
 
-        void Island_MouseEnter(object sender, MouseEventArgs e) => Expand();
+        void Island_MouseEnter(object sender, MouseEventArgs e)
+        {
+            if (_fs && !_expanded) return; // tam ekranda hemen açılmaz: küçük adanın üstünde bekleyince (PeekTick)
+            Expand();
+        }
         void Island_MouseLeave(object sender, MouseEventArgs e) => _collapse.Start();
 
         // ---------- Ses çubukları ----------
