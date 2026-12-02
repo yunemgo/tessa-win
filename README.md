@@ -7,8 +7,6 @@
 
 Windows'ta ekranın üst ortasında duran küçük bir "ada": dosya rafı, takvim, medya kontrolü ve telefonla kablosuz dosya aktarımı tek yerde.
 
-![Tessa ada](docs/ada.png)
-
 ## Özellikler
 - **Dosya aktarımı, iki yönde:** PC'den telefona/tablete sürükle-bırak ya da Ctrl+V; telefondan PC'ye Paylaş > Tessa.
 - **Office dosyalarını PDF'e çevirerek gönderme:** Word, PowerPoint ve Excel dosyaları istersen PDF olarak gider.
@@ -35,8 +33,6 @@ Windows'ta ekranın üst ortasında duran küçük bir "ada": dosya rafı, takvi
    - **Gelen dosyalar:** Telefondan gelen dosyaların kaydedileceği klasör (varsayılan: `Belgeler\Tessa`).
    - **Otomatik başlatma:** Windows açılınca Tessa'nın da açılması.
    - **Telefonu eşleştir:** Ekranda 6 haneli kod çıkar; telefonda Tessa Phone'u açıp bu kodu gir.
-
-   ![Kurulum sihirbazı](docs/sihirbaz.png)
 
 **Telefon/tablet için:** [Tessa Phone Releases](https://github.com/yunemgo/tessa-phone/releases/latest) sayfasından
 APK'yı kur (ayrıntılar o sayfada).
