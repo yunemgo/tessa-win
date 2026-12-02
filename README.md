@@ -17,6 +17,20 @@ Güncelleme: Ayarlar > Güncelle.
 - Eşleşme sonrası Ayarlar'da "Güvenlik parmak izi" görünür; telefonda da aynısı yazar. Aynıysa araya giren yoktur.
 - Uzak/herkese açık Wi-Fi'larda da şifreli çalışır, ama eşleşmeyi evde yapmak en güvenlisidir.
 
+## Office dosyalarını PDF olarak gönderme
+Cihaza `.doc`, `.docx`, `.ppt`, `.pptx`, `.xls` veya `.xlsx` gönderirken adada "PDF olarak mı, orijinal olarak mı?"
+sorusu çıkar (15 sn cevap verilmezse orijinal gider; aynı anda bırakılan Office dosyaları için tek soru sorulur).
+Diğer dosyalar (PDF, resim, video...) eskisi gibi sormadan gider. Telefondan Paylaş > Tessa ile gönderirken de
+aynı soru çıkar; PDF seçilirse çeviriyi PC yapar ve gelen klasöre yalnızca PDF konur.
+
+- Dönüşüm için PC'de **Microsoft Office** (Word, PowerPoint, Excel) kurulu olmalı. Office görünmeden çalışır,
+  iş bitince kapanır. Geçici dosyalar `%TEMP%\Tessa-pdf-...` içinde oluşturulur ve iş bitince silinir.
+- Çeviri olmazsa (Office kurulu değil, parola korumalı ya da bozuk dosya, zaman aşımı) dosya **orijinal haliyle**
+  gider/kaydedilir ve "PDF'e çevrilemedi" bildirimi çıkar. Dosya hiçbir durumda kaybolmaz.
+- **Excel notu:** Geniş tablolar PDF'te birden fazla sayfaya bölünebilir ya da sütunlar sayfalara dağılabilir.
+  PDF, Excel'deki sayfa düzeni (yönlendirme, ölçek, yazdırma alanı) ayarlarına göre oluşur. Düzgün çıkmazsa
+  orijinal olarak gönder ya da Excel'de Sayfa Düzeni > "Sığdır" ayarını yapıp tekrar dene.
+
 ## Portlar
 TCP 53330 (HTTPS) ve UDP 53331 (cihaz bulma). Güvenlik duvarı gerekirse (yönetici PowerShell):
 

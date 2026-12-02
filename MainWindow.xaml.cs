@@ -188,7 +188,7 @@ namespace Tessa
         {
             bool menuOpen = IslandMenu.IsOpen || ShelfMenu.IsOpen || (_outMenu != null && _outMenu.IsOpen);
             bool typing = Keyboard.FocusedElement is TextBox tb && tb.IsKeyboardFocusWithin && IsActive;
-            if (Island.IsMouseOver || menuOpen || _dragOver || _draggingOut || typing || DateTime.Now < _notifyUntil) return;
+            if (Island.IsMouseOver || menuOpen || _dragOver || _draggingOut || typing || _ask != null || DateTime.Now < _notifyUntil) return;
             _collapse.Stop();
             Collapse();
         }
@@ -595,6 +595,8 @@ namespace Tessa
                 TabletStatus.Text = "Yeni cihaz eşleşti";
                 Flash("Yeni cihaz eşleşti", 5);
             }));
+            _bridge.PdfFailed += (name, why) => Dispatcher.BeginInvoke(new Action(() =>
+                NotifyPdfFailed("PDF'e çevrilemedi, orijinal olarak kaydedildi: " + name)));
             var err = _bridge.Start();
             RefreshBridgeUi();
             if (err != null) SyncStatus.Text = err;
@@ -665,6 +667,7 @@ namespace Tessa
                 if (d == null) continue;
                 var s2 = d.Online ? "Bağlı" : "Bekleniyor";
                 if (d.Pending > 0) s2 += $" · {d.Pending} sırada";
+                if (d.PdfBusy > 0 || PdfPreparingFor(d.Token)) s2 = "PDF hazırlanıyor";
                 if (c.StatusTb.Text != s2) c.StatusTb.Text = s2;
                 if (c.Auto.IsChecked != d.AutoSend) c.Auto.IsChecked = d.AutoSend;
                 UpdateXferUi(c, d);
@@ -1004,13 +1007,25 @@ namespace Tessa
             if (list.Count == 0) { TabletStatus.Text = "Klasör gönderilemez, dosya seç"; return; }
             if (!_bridge.IsPaired) { TabletStatus.Text = "Önce bir cihaz eşleştir (Ayarlar)"; return; }
             var tk = tokens?.ToList();
+
+            // Office dosyası varsa bir kez sor; diğer dosyalar (PDF, video, resim...) sormadan gider
+            int office = list.Count(OfficePdf.IsOffice);
+            bool asPdf = office > 0 && await AskPdfAsync(office);
+
             int ok = 0;
+            var failed = new List<string>();
             _preparing++;
             UpdateBusy();
             try
             {
                 foreach (var f in list)
                 {
+                    if (asPdf && OfficePdf.IsOffice(f))
+                    {
+                        TabletStatus.Text = "PDF hazırlanıyor: " + Path.GetFileName(f);
+                        if (await SendAsPdf(f, tk)) { ok++; continue; }
+                        failed.Add(Path.GetFileName(f)); // çevrilemedi: aşağıda orijinali gider
+                    }
                     TabletStatus.Text = "Hazırlanıyor: " + Path.GetFileName(f);
                     try { await Task.Run(() => _bridge.Enqueue(f, tk)); ok++; }
                     catch (Exception ex) { TabletStatus.Text = "Hata: " + ex.Message; }
@@ -1022,6 +1037,83 @@ namespace Tessa
                 UpdateBusy();
             }
             TabletStatus.Text = $"{ok} dosya gönderiliyor";
+            if (failed.Count > 0)
+                NotifyPdfFailed("PDF'e çevrilemedi, orijinal olarak gönderildi: " + string.Join(", ", failed));
+        }
+
+        // ---------- Office -> PDF ----------
+        readonly Dictionary<string, int> _pdfPrep = new Dictionary<string, int>(); // cihaz token'ı ("*" = hepsi) -> hazırlanan PDF sayısı
+        readonly SemaphoreSlim _askLock = new SemaphoreSlim(1, 1);
+        TaskCompletionSource<bool> _ask;
+        const int AskSeconds = 15;
+
+        /// <summary>Dosyayı temp klasörde PDF'e çevirip kuyruğa koyar. Başarısızsa false (çağıran orijinali gönderir).</summary>
+        async Task<bool> SendAsPdf(string f, List<string> tk)
+        {
+            var work = Path.Combine(Path.GetTempPath(), "Tessa-pdf-" + Guid.NewGuid().ToString("N"));
+            var keys = tk == null ? new List<string> { "*" } : tk;
+            foreach (var k in keys) _pdfPrep[k] = _pdfPrep.GetValueOrDefault(k) + 1;
+            RefreshBridgeUi();
+            try
+            {
+                Directory.CreateDirectory(work);
+                var pdf = await OfficePdf.ConvertAsync(f, work);
+                await Task.Run(() => _bridge.Enqueue(pdf, tk)); // kuyruğa kopyalanır, temp silinebilir
+                return true;
+            }
+            catch { return false; }
+            finally
+            {
+                foreach (var k in keys) { if (--_pdfPrep[k] <= 0) _pdfPrep.Remove(k); }
+                try { Directory.Delete(work, true); } catch { }
+                RefreshBridgeUi();
+            }
+        }
+
+        bool PdfPreparingFor(string token) => _pdfPrep.ContainsKey(token) || _pdfPrep.ContainsKey("*");
+
+        /// <summary>Adada "PDF mi, orijinal mi?" sorusu. true = PDF. 15 sn cevap yoksa orijinal (false).</summary>
+        async Task<bool> AskPdfAsync(int count)
+        {
+            await _askLock.WaitAsync();
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            try
+            {
+                ShowIfHidden();
+                Expand();
+                _ask = new TaskCompletionSource<bool>();
+                int left = AskSeconds;
+                AskPdfText.Text = (count == 1 ? "Office dosyası" : count + " Office dosyası") + ": PDF olarak mı, orijinal olarak mı gönderilsin?";
+                AskOrigBtn.Content = $"Orijinal ({left})";
+                AskBar.Visibility = Visibility.Visible;
+                timer.Tick += (s, e) =>
+                {
+                    left--;
+                    if (left <= 0) _ask?.TrySetResult(false);
+                    else AskOrigBtn.Content = $"Orijinal ({left})";
+                };
+                timer.Start();
+                return await _ask.Task;
+            }
+            finally
+            {
+                timer.Stop();
+                _ask = null;
+                AskBar.Visibility = Visibility.Collapsed;
+                _collapse.Start();
+                _askLock.Release();
+            }
+        }
+
+        void Ask_Pdf(object s, RoutedEventArgs e) => _ask?.TrySetResult(true);
+        void Ask_Orig(object s, RoutedEventArgs e) => _ask?.TrySetResult(false);
+
+        /// <summary>PDF hatası: Windows bildirimi + adada kısa mesaj. Dosya her durumda orijinal haliyle gider/kalır.</summary>
+        void NotifyPdfFailed(string msg)
+        {
+            TabletStatus.Text = msg;
+            Flash("PDF hata", 5);
+            Tray.Current?.Notify(msg);
         }
 
         void SendImage(byte[] png, IEnumerable<string> tokens = null)

@@ -881,6 +881,19 @@
                         </Grid>
                     </Grid>
                 </Grid>
+
+                <!-- Office dosyası gönderilirken sorulan soru (15 sn cevap yoksa orijinal gider) -->
+                <Border x:Name="AskBar" Visibility="Collapsed" VerticalAlignment="Bottom" HorizontalAlignment="Center"
+                        Margin="16,0,16,12" Padding="14,8,8,8" CornerRadius="18"
+                        Background="{DynamicResource IslandBg}" BorderBrush="{DynamicResource AccentStrong}" BorderThickness="1">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Style="{StaticResource AccentBtn}" Content="PDF" Click="Ask_Pdf"/>
+                            <Button x:Name="AskOrigBtn" Style="{StaticResource PillBtn}" Content="Orijinal" Click="Ask_Orig" Margin="0"/>
+                        </StackPanel>
+                        <TextBlock x:Name="AskPdfText" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0"/>
+                    </DockPanel>
+                </Border>
             </Grid>
         </Border>
     </Grid>

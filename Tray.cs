@@ -11,6 +11,9 @@ namespace Tessa
         readonly WinForms.ToolStripMenuItem _toggle;
         readonly MainWindow _w;
 
+        /// <summary>Uygulamanın tek tray simgesi (bildirim göstermek için).</summary>
+        public static Tray Current { get; private set; }
+
         public Tray(MainWindow w)
         {
             _w = w;
@@ -28,7 +31,11 @@ namespace Tessa
 
             _icon = new WinForms.NotifyIcon { Icon = _ico, Text = "Tessa", ContextMenuStrip = menu, Visible = true };
             _icon.DoubleClick += (a, b) => Toggle();
+            Current = this;
         }
+
+        /// <summary>Windows bildirimi (tray balonu) gösterir. UI thread'inden çağrılmalı.</summary>
+        public void Notify(string text) => _icon.ShowBalloonTip(6000, "Tessa", text, WinForms.ToolTipIcon.Warning);
 
         void Toggle()
         {
@@ -38,6 +45,7 @@ namespace Tessa
 
         public void Dispose()
         {
+            Current = null;
             _icon.Visible = false; // kapanınca saatin yanında hayalet simge kalmasın
             _icon.Dispose();
             _ico.Dispose();

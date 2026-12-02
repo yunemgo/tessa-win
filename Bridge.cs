@@ -59,6 +59,7 @@ namespace Tessa
             public List<TaskCompletionSource<bool>> Waiters = new List<TaskCompletionSource<bool>>();
             public long LastPoll;
             public Xfer X;
+            public int PdfBusy;   // bu cihazdan gelen, PDF'e çevrilmekte olan dosya sayısı
         }
         readonly Dictionary<string, Dev> _devs = new Dictionary<string, Dev>();
         readonly object _lock = new object();
@@ -79,6 +80,7 @@ namespace Tessa
 
         public event Action<string> Received;   // tabletten dosya geldi (herhangi bir thread)
         public event Action Paired;             // eşleşme tamamlandı (herhangi bir thread)
+        public event Action<string, string> PdfFailed; // (dosya adı, hata) gelen Office dosyası PDF'e çevrilemedi, orijinal kaydedildi
 
         public BridgeServer(Settings s)
         {
@@ -99,6 +101,7 @@ namespace Tessa
             public string Token, Name;
             public bool Online, AutoSend;
             public int Pending;
+            public int PdfBusy;
             // Büyük dosya aktarımı (XState 0 = yok)
             public int XState;
             public string XName = "", XMsg = "";
@@ -122,6 +125,7 @@ namespace Tessa
                         AutoSend = pd.AutoSend,
                         Online = d != null && Fresh(d),
                         Pending = d?.Queue.Count ?? 0,
+                        PdfBusy = d?.PdfBusy ?? 0,
                         XState = d?.X?.State ?? 0,
                         XName = d?.X?.Name ?? "",
                         XMsg = d?.X?.Msg ?? "",
@@ -535,6 +539,9 @@ namespace Tessa
                         Directory.CreateDirectory(InboxDir);
                         var dest = UniquePath(InboxDir, name);
                         var tmp = dest + ".part";
+                        // pdf=1: telefon "PDF olarak gönder" seçti. Parametre yoksa (eski sürümler) davranış aynı kalır.
+                        bool wantPdf = Q(query, "pdf") == "1" && OfficePdf.IsOffice(name);
+                        string work = null;
                         Xfer ux = null;
                         if (len >= BigBytes)
                         {
@@ -556,23 +563,73 @@ namespace Tessa
                                     if (ux != null) ux.Done = len - left;
                                 }
                             }
-                            File.Move(tmp, dest);
+                            if (wantPdf)
+                            {
+                                // Orijinal gelen klasöre hiç girmez: temp'te çevrilir, gelen klasöre sadece PDF (ya da hata olursa orijinal) konur
+                                work = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "Tessa-pdf-" + Guid.NewGuid().ToString("N"));
+                                Directory.CreateDirectory(work);
+                                var src = System.IO.Path.Combine(work, System.IO.Path.GetFileName(dest));
+                                File.Move(tmp, src);
+                                dest = src;
+                            }
+                            else File.Move(tmp, dest);
                             if (ux != null) { ux.Done = ux.Total; ux.State = 2; }
                         }
                         catch
                         {
                             if (ux != null && ux.State == 1) { ux.State = 3; ux.Msg = "Alıcı iptal etti"; }
                             try { File.Delete(tmp); } catch { }
+                            if (work != null) { try { Directory.Delete(work, true); } catch { } }
                             throw;
                         }
                         await Reply(ns, 200, "OK", "tamam");
-                        Received?.Invoke(dest);
+                        if (wantPdf)
+                        {
+                            // Telefon beklemesin: dönüşüm bağlantıdan bağımsız sürer
+                            var src = dest; var w = work; var d0 = dev;
+                            _ = Task.Run(async () => Received?.Invoke(await FinishIncomingPdf(d0, src, w, name)));
+                        }
+                        else Received?.Invoke(dest);
                         return;
                     }
 
                     await Reply(ns, 404, "Not Found", "yok");
                 }
                 catch { /* bağlantı koptu vb.: sessizce geç */ }
+            }
+        }
+
+        /// <summary>
+        /// Telefondan "PDF olarak" gelen Office dosyasını çevirir; gelen klasöre sadece PDF konur.
+        /// Hata olursa orijinal gelen klasöre taşınır ve PdfFailed tetiklenir. Dosya hiçbir durumda kaybolmaz.
+        /// </summary>
+        async Task<string> FinishIncomingPdf(Dev dev, string src, string work, string name)
+        {
+            lock (_lock) dev.PdfBusy++;
+            bool safe = false; // true: dosya gelen klasöre ulaştı, temp silinebilir
+            try
+            {
+                try
+                {
+                    var pdf = await OfficePdf.ConvertAsync(src, work);
+                    var final = UniquePath(InboxDir, System.IO.Path.GetFileNameWithoutExtension(name) + ".pdf");
+                    File.Move(pdf, final);
+                    safe = true;
+                    return final;
+                }
+                catch (Exception ex)
+                {
+                    var final = UniquePath(InboxDir, name);
+                    File.Move(src, final);   // bu da olmazsa temp klasör silinmez, dosya orada kalır
+                    safe = true;
+                    PdfFailed?.Invoke(System.IO.Path.GetFileName(final), ex.Message);
+                    return final;
+                }
+            }
+            finally
+            {
+                lock (_lock) dev.PdfBusy--;
+                if (safe) { try { Directory.Delete(work, true); } catch { } }
             }
         }
 
