@@ -1865,6 +1865,22 @@ namespace Tessa
         void Startup_Click(object s, RoutedEventArgs e) => Startup.Set(StartupCheck.IsChecked == true);
         void Menu_DataFolder(object s, RoutedEventArgs e) => OpenPath(Settings.Dir);
         void Menu_Exit(object s, RoutedEventArgs e) => Application.Current.Shutdown();
+
+        // ---------- Tray ----------
+        public void ShowFromTray()
+        {
+            if (!IsVisible) Show();
+            Reposition();
+            Activate();
+        }
+
+        /// <summary>Tray'den açılınca fare uzakta olduğu için ada hemen kapanmasın: 6 sn açık kalır.</summary>
+        public void ShowSettingsFromTray()
+        {
+            ShowFromTray();
+            _notifyUntil = DateTime.Now.AddSeconds(6);
+            Menu_Settings(this, null);
+        }
     }
 
     static class VolKeys
