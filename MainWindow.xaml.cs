@@ -224,7 +224,15 @@ namespace Tessa
             float peak = _meter.Peak();
             bool active = peak > 0.004f;
 
-            if (!active && Bars.Visibility != Visibility.Visible)
+            // Medya modu: medya oturumu "Playing" ya da ses var; kısa sessizlikte titremesin diye 1,5 sn tutulur.
+            // Solda durum (sayaç/aktarım) görünürken saat oraya sığmaz: o sırada eski düzen.
+            var now = DateTime.Now;
+            if (active || _media.IsPlaying) _lastPlay = now;
+            bool statusShown = Spin.Visibility == Visibility.Visible || DoneIcon.Visibility == Visibility.Visible
+                               || !string.IsNullOrEmpty(CompactStatus.Text);
+            SetMediaMode(!statusShown && (now - _lastPlay).TotalMilliseconds < MediaHoldMs);
+
+            if (!active && !_mediaMode && Bars.Visibility != Visibility.Visible)
             {
                 _viz.Interval = TimeSpan.FromMilliseconds(300); // sessizken yavaş kontrol
                 return;
@@ -244,7 +252,86 @@ namespace Tessa
                 _barScale[i].ScaleY = _barLvl[i];
                 if (_barLvl[i] > 0.17) allLow = false;
             }
-            if (!active && allLow) Bars.Visibility = Visibility.Hidden;
+            if (!active && allLow && !_mediaMode && now > _barsFadeUntil)
+            {
+                Bars.Visibility = Visibility.Hidden;
+                Bars.BeginAnimation(OpacityProperty, null);
+                Bars.Opacity = 1;
+                BarsShift.BeginAnimation(TranslateTransform.XProperty, null);
+                BarsShift.X = 0;
+            }
+        }
+
+        // ---------- Medya modu (kapalı ada) ----------
+        const int MediaHoldMs = 1500, ShiftMs = 200;
+        const double ClockDim = 0.7;
+        bool _mediaMode;
+        DateTime _lastPlay = DateTime.MinValue, _barsFadeUntil = DateTime.MinValue, _shiftUntil = DateTime.MinValue;
+
+        // Saat: ortadan sol kenara; çubuklar: sağ kenardan ortaya (ikisi de Compact gridinin tüm genişliğinde)
+        double ClockLeftX() => -(Compact.ActualWidth - CompactClock.ActualWidth) / 2;
+        double BarsCenterX() => -(Compact.ActualWidth - Bars.ActualWidth) / 2;
+
+        void SetMediaMode(bool on)
+        {
+            if (Compact.ActualWidth <= 0) return; // henüz yerleşim yok
+            if (on == _mediaMode)
+            {
+                // Saat metni dakikada bir değişir, genişliği oynayabilir: animasyon yoksa sol kenara yeniden hizala
+                if (on && DateTime.Now > _shiftUntil)
+                {
+                    ClockShift.BeginAnimation(TranslateTransform.XProperty, null);
+                    ClockShift.X = ClockLeftX();
+                }
+                return;
+            }
+            _mediaMode = on;
+            _shiftUntil = DateTime.Now.AddMilliseconds(ShiftMs + 50);
+            var d = TimeSpan.FromMilliseconds(ShiftMs);
+            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+            DoubleAnimation A(double to) => new DoubleAnimation(to, d) { EasingFunction = ease };
+
+            ClockShift.BeginAnimation(TranslateTransform.XProperty, A(on ? ClockLeftX() : 0));
+            CompactClock.BeginAnimation(OpacityProperty, A(on ? ClockDim : 1));
+
+            if (on)
+            {
+                if (Bars.Visibility != Visibility.Visible)
+                {
+                    // Çubuklar ortada belirsin (sağdan kaymadan)
+                    BarsShift.BeginAnimation(TranslateTransform.XProperty, null);
+                    BarsShift.X = BarsCenterX();
+                    Bars.Opacity = 0;
+                    Bars.Visibility = Visibility.Visible;
+                }
+                else BarsShift.BeginAnimation(TranslateTransform.XProperty, A(BarsCenterX()));
+                Bars.BeginAnimation(OpacityProperty, A(1));
+            }
+            else
+            {
+                bool sound = _meter.Peak() > 0.004f;
+                if (sound)
+                {
+                    // Ses sürüyor ama durum göründü: çubuklar eski yerine (sağa) kayar
+                    BarsShift.BeginAnimation(TranslateTransform.XProperty, A(0));
+                }
+                else
+                {
+                    // Medya durdu: çubuklar ortada sönsün, sonra sağdaki yerine sıfırlansın
+                    _barsFadeUntil = DateTime.Now.AddMilliseconds(ShiftMs + 30);
+                    var fade = A(0);
+                    fade.Completed += (s, e) =>
+                    {
+                        if (_mediaMode) return;
+                        Bars.Visibility = Visibility.Hidden;
+                        Bars.BeginAnimation(OpacityProperty, null);
+                        Bars.Opacity = 1;
+                        BarsShift.BeginAnimation(TranslateTransform.XProperty, null);
+                        BarsShift.X = 0;
+                    };
+                    Bars.BeginAnimation(OpacityProperty, fade);
+                }
+            }
         }
 
         // ---------- Saniyelik güncelleme ----------

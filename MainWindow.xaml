@@ -403,11 +403,21 @@
                         <TextBlock x:Name="CompactStatus" FontSize="11" Foreground="{DynamicResource Accent}" VerticalAlignment="Center"
                                    MaxWidth="62" TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
-                    <TextBlock x:Name="CompactClock" Grid.Column="1" FontWeight="SemiBold" FontSize="13"
+                    <!-- Saat ve çubuklar tüm genişliğe yayılır; medya modunda TranslateTransform ile kayarlar
+                         (saat sola + soluk, çubuklar ortaya). Bkz. MainWindow.xaml.cs SetMediaMode -->
+                    <TextBlock x:Name="CompactClock" Grid.ColumnSpan="3" FontWeight="SemiBold" FontSize="13"
                                FontFamily="Segoe UI Variable Display, Segoe UI"
-                               VerticalAlignment="Center" HorizontalAlignment="Center"/>
-                    <StackPanel x:Name="Bars" Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right"
-                                VerticalAlignment="Center" Height="16" Visibility="Hidden"/>
+                               VerticalAlignment="Center" HorizontalAlignment="Center">
+                        <TextBlock.RenderTransform>
+                            <TranslateTransform x:Name="ClockShift"/>
+                        </TextBlock.RenderTransform>
+                    </TextBlock>
+                    <StackPanel x:Name="Bars" Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Right"
+                                VerticalAlignment="Center" Height="16" Visibility="Hidden">
+                        <StackPanel.RenderTransform>
+                            <TranslateTransform x:Name="BarsShift"/>
+                        </StackPanel.RenderTransform>
+                    </StackPanel>
                 </Grid>
 
                 <!-- AÇIK HAL -->
