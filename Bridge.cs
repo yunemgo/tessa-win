@@ -420,6 +420,39 @@ namespace Tessa
             return "";
         }
 
+        static readonly Dictionary<string, (string Name, DateTime At)> NetNames = new();
+
+        /// <summary>
+        /// Cihazın bağlandığı ağın adı (bu bağlantının PC tarafındaki IP'sine göre): Wi-Fi'da ağ adı, paylaşımda (Mobil etkin nokta)
+        /// paylaşımın adı. Cihaz bunu durum kartında gösterir (Android ağ adını konum izni olmadan vermiyor). Bulunamazsa null.
+        /// </summary>
+        static string NetNameFor(EndPoint local)
+        {
+            if (local is not IPEndPoint ep) return null;
+            var a = ep.Address.IsIPv4MappedToIPv6 ? ep.Address.MapToIPv4() : ep.Address;
+            var ip = a.ToString();
+            lock (NetNames) if (NetNames.TryGetValue(ip, out var c) && DateTime.UtcNow - c.At < TimeSpan.FromMinutes(1)) return c.Name;
+            string name = null;
+            try
+            {
+                if (ip == Hotspot.HostIp()) name = Hotspot.Config()?.Ssid;
+                if (name == null)
+                {
+                    var host = global::Windows.Networking.Connectivity.NetworkInformation.GetHostNames()
+                        .FirstOrDefault(h => h.IPInformation?.NetworkAdapter != null && h.CanonicalName == ip);
+                    var id = host?.IPInformation.NetworkAdapter.NetworkAdapterId;
+                    if (id != null)
+                        name = global::Windows.Networking.Connectivity.NetworkInformation.GetConnectionProfiles()
+                            .FirstOrDefault(p => p.NetworkAdapter?.NetworkAdapterId == id &&
+                                p.GetNetworkConnectivityLevel() != global::Windows.Networking.Connectivity.NetworkConnectivityLevel.None)?.ProfileName; // adaptörde kayıtlı tüm ağlar döner: sadece bağlı olan
+                }
+            }
+            catch { }
+            if (string.IsNullOrWhiteSpace(name)) name = null;
+            lock (NetNames) NetNames[ip] = (name, DateTime.UtcNow);
+            return name;
+        }
+
         async Task Handle(TcpClient c)
         {
             using (c)
@@ -541,7 +574,7 @@ namespace Tessa
                         }
                         Interlocked.Exchange(ref dev.LastPoll, DateTime.UtcNow.Ticks);
                         var items = snap.Select(o => new { id = o.Id, name = o.Name, mime = o.Mime, size = o.Size, text = o.Text }).ToArray();
-                        await Reply(ns, 200, "OK", JsonSerializer.Serialize(new { items }), "application/json");
+                        await Reply(ns, 200, "OK", JsonSerializer.Serialize(new { items, net = NetNameFor(c.Client.LocalEndPoint) }), "application/json");
                         return;
                     }
 

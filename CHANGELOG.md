@@ -3,6 +3,9 @@
 En yeni sürüm en üstte. Tessa açıksa güncellemek için: adaya sağ tıkla > Ayarlar > Güncelle.
 Tüm sürümler: [Releases](https://github.com/yunemgo/tessa-win/releases)
 
+## v27 (2026-12-03)
+- Cihaz ekranında PC'nin adının yanında bağlı olunan ağın adı görünür (ör. "Bağlı: YUNUS-PC · ev-wifi"). Cihazda Tessa Phone v20 gerekir; cihazda konum izni istenmez.
+
 ## v26 (2026-12-03)
 - Metin gönderme, iki yönde (cihazda Tessa Phone v20 gerekir):
   - Panoda sadece metin varken Ctrl+V (ya da Ctrl+Alt+V) metni cihaza gönderir. Eskiden hiçbir şey olmuyordu.
