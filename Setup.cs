@@ -138,8 +138,8 @@ namespace Tessa
         static string Ps(string s) => "'" + s.Replace("'", "''") + "'";
 
         /// <summary>
-        /// UAC ile: eski Tessa kurallarını siler, TCP/UDP izin kurallarını (Özel + Etki alanı) ekler,
-        /// Tessa exe'si için Windows'un yazdığı içeri engelleme kurallarını kaldırır.
+        /// UAC ile: eski Tessa kurallarını siler, TCP/UDP izin kurallarını (Özel + Etki alanı) ve PC'nin Mobil etkin
+        /// noktası için sadece paylaşım adresinde geçerli Ortak profil kurallarını ekler, Tessa exe'si için Windows'un yazdığı içeri engelleme kurallarını kaldırır.
         /// </summary>
         public static Task<(Elev Result, string Error)> FixFirewallAsync()
         {
@@ -151,6 +151,8 @@ namespace Tessa
                           $"-Direction Inbound -Action Allow -Protocol TCP -LocalPort {tcp} -Profile Private,Domain | Out-Null");
             sb.AppendLine($"New-NetFirewallRule -DisplayName {Ps(g + " (UDP " + udp + ")")} -Group {Ps(g)} -Description {Ps("Tessa: cihaz bulma")} " +
                           $"-Direction Inbound -Action Allow -Protocol UDP -LocalPort {udp} -Profile Private,Domain | Out-Null");
+            // PC'nin Mobil etkin noktası (Ortak sayılır): sadece paylaşım adresinde geçerli kurallar
+            sb.Append(Hotspot.RuleScript(Hotspot.HostIp()));
             if (exe.Length > 0)
                 sb.AppendLine($"Get-NetFirewallApplicationFilter -Program {Ps(exe)} -ErrorAction SilentlyContinue | Get-NetFirewallRule | " +
                               "Where-Object { $_.Direction -eq 'Inbound' -and $_.Action -eq 'Block' } | Remove-NetFirewallRule");

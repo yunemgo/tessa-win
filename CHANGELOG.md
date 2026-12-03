@@ -3,6 +3,13 @@
 En yeni sürüm en üstte. Tessa açıksa güncellemek için: adaya sağ tıkla > Ayarlar > Güncelle.
 Tüm sürümler: [Releases](https://github.com/yunemgo/tessa-win/releases)
 
+## v22 (2026-12-03)
+- Ana sekmedeki hızlı ayarlara "Paylaşım" satırı eklendi: Windows Mobil etkin noktayı tek dokunuşla açıp kapatabilirsin. Satırda "Kapalı" ya da "Açık · 2 cihaz bağlı" gibi durum görünür.
+- "Paylaşım" yazısının yanındaki (i) simgesi ağ adını ve şifreyi gösterir. Şifre gizli gelir, göz simgesiyle görünür; ikisi de kopyalanabilir.
+- Paylaşım açılamazsa (internet yok, Wi-Fi kapalı, Wi-Fi kartı desteklemiyor, yönetici kısıtlaması) sebebi Türkçe olarak yazılır.
+- Cihazlar PC'nin paylaştığı ağa bağlanınca da Tessa çalışır. İlk açılışta bir kez yönetici izni ister. Bu izin portu sadece PC'nin kendi paylaşım ağında açar; kafe Wi-Fi'ı gibi diğer ortak ağlarda port kapalı kalır. Daha önce Windows'un izin penceresinde "Ortak ağlar" işaretlendiyse o izin de sadece özel ağlarla sınırlanır.
+- Kart sığmadığında (ör. büyük yazı boyutunda) Wi-Fi, Bluetooth, pil ve parlaklık satırları birlikte biraz küçülür.
+
 ## v21 (2026-12-03)
 - Ayarlar sayfası yenilendi: solda Tema, sağda tek bir "Genel" alanı (Cihazlar, Uygulama, Takvim). İki alan da kaydırılabiliyor.
 - Hiçbir yazı ya da buton kesilmiyor; sığmayan buton alt satıra geçiyor ("Cihaz kartları" satırındaki kesik buton düzeldi).

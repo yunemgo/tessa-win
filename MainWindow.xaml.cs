@@ -195,7 +195,7 @@ namespace Tessa
         void TryCollapse()
         {
             if (DevMode.Shot) return;
-            bool menuOpen = IslandMenu.IsOpen || ShelfMenu.IsOpen || (_outMenu != null && _outMenu.IsOpen);
+            bool menuOpen = IslandMenu.IsOpen || ShelfMenu.IsOpen || (_outMenu != null && _outMenu.IsOpen) || HotPop.IsOpen;
             bool typing = Keyboard.FocusedElement is TextBox tb && tb.IsKeyboardFocusWithin && IsActive;
             if (Island.IsMouseOver || CursorOverIsland() || menuOpen || _dragOver || _draggingOut || typing || _ask != null || _confirming || DateTime.Now < _notifyUntil || WizOpen) return;
             _collapse.Stop();
@@ -1315,6 +1315,7 @@ namespace Tessa
             catch { }
             WifiText.Text = wifi;
             BtText.Text = bt;
+            _ = RefreshHotspotAsync();
             WifiToggle.IsChecked = wifiOn;
             BtToggle.IsChecked = btOn;
         }
