@@ -45,6 +45,22 @@ namespace Tessa
         /// <summary>Cihazlardan gelen dosyaların kaydedildiği klasör.</summary>
         public string InboxPath { get; set; } = DefaultInbox;
         public string Theme { get; set; } = "Lavanta";
+        /// <summary>Dark, Light ya da System (Windows'a uy). Eski ayar dosyasında yoksa seçili temanın kendi türü yazılır.</summary>
+        public string ThemeMode { get; set; }
+        /// <summary>Vurgu rengi Windows'tan gelsin.</summary>
+        public bool UseWinAccent { get; set; } = false;
+        /// <summary>Ada saydamlığı (yüzde). 0 = temanın kendi değeri (koyu %95, açık %96).</summary>
+        public int Opacity { get; set; } = 0;
+        /// <summary>Köşe yuvarlaklığı: Az, Normal, Cok.</summary>
+        public string Corners { get; set; } = "Normal";
+        /// <summary>Yazı boyutu: Small, Normal, Large.</summary>
+        public string FontScale { get; set; } = "Normal";
+        /// <summary>Animasyon hızı: Fast, Normal, Off.</summary>
+        public string AnimSpeed { get; set; } = "Normal";
+        /// <summary>Özel renk seçiciyle oluşturulan, henüz kaydedilmemiş kombinasyon (Theme = "Özel" iken kullanılır).</summary>
+        public PaletteCore CustomTheme { get; set; }
+        /// <summary>"Paletimi kaydet" ile saklanan paletler.</summary>
+        public List<PaletteCore> MyPalettes { get; set; } = new List<PaletteCore>();
         /// <summary>Raf görünümü: Big, Small, List.</summary>
         public string ShelfView { get; set; } = "Big";
         /// <summary>Cihaz kartlarının düzeni: Side (yan yana) ya da Stack (alt alta; 3-4 cihazda 2x2).</summary>

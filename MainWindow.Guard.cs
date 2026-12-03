@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
 using System.Windows.Interop;
@@ -106,7 +106,7 @@ namespace Tessa
             if (hide == _fsHidden) return;
             _fsHidden = hide;
             DevMode.Log(hide ? "ada gizlendi" : "ada gorunur");
-            Island.BeginAnimation(OpacityProperty, new DoubleAnimation(hide ? 0 : 1, TimeSpan.FromMilliseconds(hide ? 180 : 140)));
+            Island.BeginAnimation(OpacityProperty, new DoubleAnimation(hide ? 0 : 1, TimeSpan.FromMilliseconds(Look.Ms(hide ? 180 : 140))));
             ResetPeek();
             if (hide) return;
 

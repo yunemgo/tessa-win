@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -132,6 +132,7 @@ namespace Tessa
                 row.Children.Add(box);
                 DeviceList.Children.Add(row);
             }
+            BindFonts(DeviceList);
         }
 
         void RemoveDevice(string token)
@@ -449,6 +450,7 @@ namespace Tessa
                 _cards.Add(new DevCard { Token = tok, NameTb = nameTb, StatusTb = status, Auto = auto, Root = root, Zone = zone, Hint = hint, Tx = tx, TxName = txName, TxInfo = txInfo, TxFill = txFill, TxScale = txScale, TxClose = txClose });
             }
             _sel.RemoveWhere(t => !list.Any(d => d.Token == t));
+            foreach (var c in _cards) { BindFonts(c.Root); c.Root.SetResourceReference(Border.CornerRadiusProperty, "RDev"); }
             LayoutCards();
             UpdateSelUi();
         }

@@ -81,11 +81,12 @@ namespace Tessa
             _settings.Save(); // fingerprint kalıcı olsun
 
             TabHome.IsChecked = true;
-            ApplyTheme(Theme.Get(_settings.Theme), save: false);
-            BuildThemeSwatches();
             BuildCalendar();
-            CalUrls.Text = string.Join(Environment.NewLine, _settings.CalendarUrls);
+            ApplyLook(save: false);
+            BuildThemeUi();
             _cal.LoadCache(_settings.CalendarUrls.Count);
+            UpdateCalStatus();
+            VersionText.Text = Updater.Current > 0 ? $"Sürüm v{Updater.Current}" : "Sürüm: geliştirici derlemesi";
             RenderCalendar();
             SetupBridge();
 
@@ -121,6 +122,7 @@ namespace Tessa
                 Reposition();
                 OnTick();
                 if (_settings.NeedsWizard) OpenWizard();
+                else if (DevMode.Shot) { TabSettings.IsChecked = true; Expand(); } // test: ekran görüntüsü
                 else Announce("Tessa açıldı");
                 try { await _media.InitAsync(); } catch { }
             };
@@ -154,7 +156,7 @@ namespace Tessa
             DevMode.Log("expand");
             if (_fsHidden) GuardTick(); // tam ekranda gizliyse görünür olsun
             Animate(EW, EH, 420, new BackEase { Amplitude = 0.3, EasingMode = EasingMode.EaseOut });
-            Island.CornerRadius = new CornerRadius(0, 0, 28, 28);
+            Island.CornerRadius = new CornerRadius(0, 0, Look.IslandOpenR, Look.IslandOpenR);
             Fade(Compact, 0, 120, () => { if (_expanded) Compact.Visibility = Visibility.Collapsed; });
             Expanded.Visibility = Visibility.Visible;
             Fade(Expanded, 1, 260, null, 90);
@@ -170,7 +172,7 @@ namespace Tessa
             DevMode.Log("collapse");
             ShowDay(false); // sonraki açılışta yine sistem paneli görünsün
             Animate(CW, CH, 300, new CubicEase { EasingMode = EasingMode.EaseInOut });
-            Island.CornerRadius = new CornerRadius(0, 0, 16, 16);
+            Island.CornerRadius = new CornerRadius(0, 0, Look.IslandClosedR, Look.IslandClosedR);
             Fade(Expanded, 0, 120, () => { if (!_expanded) Expanded.Visibility = Visibility.Collapsed; });
             Compact.Visibility = Visibility.Visible;
             Fade(Compact, 1, 200, null, 120);
@@ -178,20 +180,21 @@ namespace Tessa
 
         void Animate(double w, double h, int ms, IEasingFunction ease)
         {
-            var d = TimeSpan.FromMilliseconds(ms);
+            var d = TimeSpan.FromMilliseconds(Look.Ms(ms));
             Island.BeginAnimation(WidthProperty, new DoubleAnimation(w, d) { EasingFunction = ease });
             Island.BeginAnimation(HeightProperty, new DoubleAnimation(h, d) { EasingFunction = ease });
         }
 
         static void Fade(UIElement el, double to, int ms, Action done, int delayMs = 0)
         {
-            var a = new DoubleAnimation(to, TimeSpan.FromMilliseconds(ms)) { BeginTime = TimeSpan.FromMilliseconds(delayMs) };
+            var a = new DoubleAnimation(to, TimeSpan.FromMilliseconds(Look.Ms(ms))) { BeginTime = TimeSpan.FromMilliseconds(Look.Ms(delayMs)) };
             if (done != null) a.Completed += (s, e) => done();
             el.BeginAnimation(OpacityProperty, a);
         }
 
         void TryCollapse()
         {
+            if (DevMode.Shot) return;
             bool menuOpen = IslandMenu.IsOpen || ShelfMenu.IsOpen || (_outMenu != null && _outMenu.IsOpen);
             bool typing = Keyboard.FocusedElement is TextBox tb && tb.IsKeyboardFocusWithin && IsActive;
             if (Island.IsMouseOver || CursorOverIsland() || menuOpen || _dragOver || _draggingOut || typing || _ask != null || _confirming || DateTime.Now < _notifyUntil || WizOpen) return;
@@ -296,7 +299,7 @@ namespace Tessa
             }
             _mediaMode = on;
             _shiftUntil = DateTime.Now.AddMilliseconds(ShiftMs + 50);
-            var d = TimeSpan.FromMilliseconds(ShiftMs);
+            var d = TimeSpan.FromMilliseconds(Look.Ms(ShiftMs));
             var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
             DoubleAnimation A(double to) => new DoubleAnimation(to, d) { EasingFunction = ease };
 
@@ -539,7 +542,8 @@ namespace Tessa
                 Tray.Current?.Notify("Gelen klasörüne ulaşılamadı (" + bad + "). Dosyalar Belgeler\\Tessa klasörüne kaydediliyor.")));
             // Sihirbaz görecek yeni kullanıcıda sunucu Firewall adımına kadar bekler (Windows'un kendi izin penceresi
             // sihirbazın üstüne çıkmasın). Diğer herkeste hemen başlar.
-            if (!_settings.NeedsWizard) StartBridge();
+            if (DevMode.Shot) RefreshBridgeUi(); // test ekran görüntüsü: sunucu yok, Firewall penceresi çıkmasın
+            else if (!_settings.NeedsWizard) StartBridge();
             else RefreshBridgeUi();
 
             _clipDebounce.Tick += (s, e) => { _clipDebounce.Stop(); AutoSendClipboard(); };
@@ -1149,41 +1153,6 @@ namespace Tessa
 
         [DllImport("powrprof.dll")] static extern bool SetSuspendState(bool hibernate, bool force, bool disableWake);
 
-        // ---------- Tema ----------
-        void ApplyTheme(Theme t, bool save)
-        {
-            t.Apply(Resources);
-            if (save) { _settings.Theme = t.Name; _settings.Save(); }
-            if (ThemeName != null) ThemeName.Text = t.Name;
-            if (ThemePanel != null)
-                foreach (Border b in ThemePanel.Children)
-                    b.BorderBrush = (string)b.Tag == t.Name ? new SolidColorBrush(Theme.C(t.Accent)) : Brushes.Transparent;
-            if (_calCells[0] != null) RenderCalendar();
-        }
-
-        void BuildThemeSwatches()
-        {
-            foreach (var t in Theme.All)
-            {
-                var bg = Theme.C(t.Bg); bg.A = 255;
-                var sw = new Border
-                {
-                    Width = 34, Height = 34, CornerRadius = new CornerRadius(17), Margin = new Thickness(0, 0, 8, 8),
-                    Background = new SolidColorBrush(bg), BorderThickness = new Thickness(2.5), Cursor = Cursors.Hand,
-                    Tag = t.Name, ToolTip = t.Name,
-                    Child = new System.Windows.Shapes.Ellipse
-                    {
-                        Width = 12, Height = 12, Fill = new SolidColorBrush(Theme.C(t.Accent)),
-                        HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
-                    },
-                };
-                var theme = t;
-                sw.MouseLeftButtonUp += (s, e) => ApplyTheme(theme, save: true);
-                ThemePanel.Children.Add(sw);
-            }
-            ApplyTheme(Theme.Get(_settings.Theme), save: false);
-        }
-
         // ---------- Takvim ----------
         void BuildCalendar()
         {
@@ -1214,6 +1183,7 @@ namespace Tessa
                 _calCells[i] = cell; _calNums[i] = num; _calDots[i] = dot;
                 CalGrid.Children.Add(cell);
             }
+            BindFonts(CalGrid);
         }
 
         void RenderCalendar()
@@ -1645,14 +1615,16 @@ namespace Tessa
             _lastCalSync = DateTime.Now;
             var msg = await _cal.SyncAsync(_settings.CalendarUrls);
             CalStatus.Text = msg;
-            CalSettingsStatus.Text = msg;
+            UpdateCalStatus(msg);
             RenderCalendar();
         }
 
         async void Cal_Save(object s, RoutedEventArgs e)
         {
-            _settings.CalendarUrls = CalUrls.Text.Split('\n').Select(x => x.Trim()).Where(x => x.Length > 0).ToList();
+            AddCalFromBox(); // kutuda eklenmemiş adres kaldıysa
+            _settings.CalendarUrls = new List<string>(_calEdit);
             _settings.Save();
+            CalCancel_Click(s, e);
             CalSettingsStatus.Text = "Senkronlanıyor...";
             await SyncCalendar();
         }

@@ -3,6 +3,17 @@
 En yeni sürüm en üstte. Tessa açıksa güncellemek için: adaya sağ tıkla > Ayarlar > Güncelle.
 Tüm sürümler: [Releases](https://github.com/yunemgo/tessa-win/releases)
 
+## v21 (2026-12-03)
+- Ayarlar sayfası yenilendi: solda Tema, sağda tek bir "Genel" alanı (Cihazlar, Uygulama, Takvim). İki alan da kaydırılabiliyor.
+- Hiçbir yazı ya da buton kesilmiyor; sığmayan buton alt satıra geçiyor ("Cihaz kartları" satırındaki kesik buton düzeldi).
+- Takvim kompakt: "1 takvim bağlı · Son senkron 03:07" ve yanında Düzenle / Nasıl?. Düzenle'de adresler şifre gibi gizli (başı ve sonu görünür); göz simgesiyle tamamı görülebiliyor, × ile siliniyor.
+- Tema: Koyu / Açık / Windows'a uy modu. Açık modda koyu renkler, koyu modda açık renkler kendiliğinden uyarlanıyor.
+- 11 yeni hazır palet (Gece mavisi, Derin okyanus, Orman, Gün batımı, Lavanta gecesi, Kiraz, Kum (koyu), Kahve, Buz (açık), Kağıt (açık), Neon); her biri arka plan, kart, vurgu ve yazı renklerini birlikte değiştiriyor. Mevcut renkler aynen duruyor.
+- Özel renk: arka plan, kart, vurgu ya da yazı için paletten seç veya renk kodu yaz. Beğendiğin kombinasyonu "Paletimi kaydet" ile saklayabilirsin (silmek için palete sağ tık).
+- "Windows vurgu rengini kullan", saydamlık kaydırıcısı, köşe yuvarlaklığı (Az / Normal / Çok), yazı boyutu (Küçük / Normal / Büyük), animasyon (Hızlı / Normal / Kapalı). Her değişiklik anında görünüyor.
+- Yazılar her renkte okunur kalıyor: okunması zor bir renk seçilirse ton kendiliğinden ayarlanıyor. Bu yüzden Grafit, Bulut ve Kum'da gri yazı ve vurgu tonu çok az değişti.
+- Mevcut tema, takvim adresi ve cihazlar korunuyor.
+
 ## v20 (2026-12-03)
 - Cihaz kartları artık ada açılıp kapanırken kaymıyor ve zıplamıyor, hep aynı yerde duruyor.
 - Ayarlar'da "Cihaz kartları: Yan yana / Alt alta" seçimi. Alt alta düzende 3-4 cihaz 2x2 dizilir; yan yana düzende kartlar sığacak kadar küçülür.
