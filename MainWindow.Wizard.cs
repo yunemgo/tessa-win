@@ -56,6 +56,7 @@ namespace Tessa
             Pages.Visibility = Visibility.Visible;
             TabHome.IsChecked = true;
             _collapse.Start();
+            _ = AskWeatherLocationAsync(); // yeni kullanıcı: sihirbazdan sonra bir kez
         }
 
         void WizGo(int step)

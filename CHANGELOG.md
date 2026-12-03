@@ -3,6 +3,15 @@
 En yeni sürüm en üstte. Tessa açıksa güncellemek için: adaya sağ tıkla > Ayarlar > Güncelle.
 Tüm sürümler: [Releases](https://github.com/yunemgo/tessa-win/releases)
 
+## v23 (2026-12-03)
+- Kapalı adada solda hava durumu (simge ve sıcaklık), sağda pil yüzdesi. Şarjdayken şimşek işareti çıkar, pil %20'nin altındaysa kırmızı olur.
+- Müzik çalarken eski düzen aynen duruyor (solda soluk saat, ortada çubuklar), pil yine sağda. Solda sayaç ya da aktarım görünürken hava gizlenir.
+- Ada, sığmayan bir şey olursa biraz genişler (en fazla 240 px); yazılar kesilmez.
+- Açık adada sekmelerin yanında hava özeti: "Gebze · Hafif yağmur · 9° · Y:11° D:5°". Tıklayınca hava paneli açılır: şimdiki durum (hissedilen, nem, UV, rüzgâr, gün doğumu ve batımı), saatlik tahmin (sıcaklık, yağış olasılığı, rüzgâr) ve 7 günlük tahmin.
+- Ayarlar'da yeni "Hava durumu" bölümü: aç/kapa, şehir arama ve "Konumumu kullan". Konum seçiliyse laptopla yer değiştirince hava da kendiliğinden değişir.
+- İlk açılışta bir kez "Hava durumu için konumun kullanılsın mı?" diye sorar. İzin yoksa şehir aramaya geçer.
+- Hava durumu yarım saatte bir güncellenir. İnternet yoksa son veri "son güncelleme" saatiyle gösterilir. Veri: Open-Meteo.
+
 ## v22 (2026-12-03)
 - Ana sekmedeki hızlı ayarlara "Paylaşım" satırı eklendi: Windows Mobil etkin noktayı tek dokunuşla açıp kapatabilirsin. Satırda "Kapalı" ya da "Açık · 2 cihaz bağlı" gibi durum görünür.
 - "Paylaşım" yazısının yanındaki (i) simgesi ağ adını ve şifreyi gösterir. Şifre gizli gelir, göz simgesiyle görünür; ikisi de kopyalanabilir.

@@ -77,6 +77,19 @@ namespace Tessa
         /// (mevcut kullanıcı) Load bunu true yapar: sihirbaz sadece yeni kullanıcıya çıkar.</summary>
         public bool WizardDone { get; set; } = false;
 
+        // Hava durumu (Open-Meteo). Konum: seçilen şehir ya da "Konumumu kullan" (her güncellemede yeniden alınır).
+        public bool WeatherOn { get; set; } = true;
+        public bool WeatherUseLocation { get; set; } = false;
+        public string WeatherCity { get; set; }
+        public double? WeatherLat { get; set; }
+        public double? WeatherLon { get; set; }
+        /// <summary>İlk açılıştaki "konumun kullanılsın mı?" sorusu soruldu.</summary>
+        public bool WeatherAsked { get; set; } = false;
+        /// <summary>Nominatim önbelleği: son sorulan nokta ve adı (konum ~5 km'den fazla değişmezse yeniden sorulmaz).</summary>
+        public double? WeatherRevLat { get; set; }
+        public double? WeatherRevLon { get; set; }
+        public string WeatherRevName { get; set; }
+
         /// <summary>Sihirbaz kendiliğinden açılsın mı (Ayarlar'daki buton bunu sormaz).</summary>
         [System.Text.Json.Serialization.JsonIgnore]
         public bool NeedsWizard => !WizardDone && Devices.Count == 0;

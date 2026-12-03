@@ -21,7 +21,7 @@ namespace Tessa
     public partial class MainWindow : Window
     {
         // Boyutlar (DIP)
-        const double CW = 188, CH = 32;   // kapalı
+        const double CH = 32;              // kapalı (genişlik CW: içeriğe göre 188-240, MainWindow.Weather.cs)
         const double EW = 780, EH = 292;  // açık
         const int BarCount = 5;
 
@@ -121,7 +121,11 @@ namespace Tessa
             {
                 Reposition();
                 OnTick();
+                InitWeather();
+                var devPage = Environment.GetEnvironmentVariable("TESSA_DEV_PAGE");
                 if (_settings.NeedsWizard) OpenWizard();
+                else if (DevMode.Shot && devPage == "compact") { } // test: kapalı ada
+                else if (DevMode.Shot && devPage == "weather") { Expand(); ShowWeatherPage(true); }
                 else if (DevMode.Shot) { TabSettings.IsChecked = true; Expand(); } // test: ekran görüntüsü
                 else Announce("Tessa açıldı");
                 try { await _media.InitAsync(); } catch { }
@@ -163,6 +167,7 @@ namespace Tessa
             SyncVolume();
             RefreshSystem();
             _ = LoadBrightnessAsync();
+            WeatherOnExpand();
         }
 
         void Collapse()
@@ -171,6 +176,8 @@ namespace Tessa
             _expanded = false;
             DevMode.Log("collapse");
             ShowDay(false); // sonraki açılışta yine sistem paneli görünsün
+            if (_wxPageOpen) ShowWeatherPage(false); // sonraki açılışta Ana
+            UpdateCompactSides();
             Animate(CW, CH, 300, new CubicEase { EasingMode = EasingMode.EaseInOut });
             Island.CornerRadius = new CornerRadius(0, 0, Look.IslandClosedR, Look.IslandClosedR);
             Fade(Expanded, 0, 120, () => { if (!_expanded) Expanded.Visibility = Visibility.Collapsed; });
@@ -242,7 +249,10 @@ namespace Tessa
             if (active || _media.IsPlaying) _lastPlay = now;
             bool statusShown = Spin.Visibility == Visibility.Visible || DoneIcon.Visibility == Visibility.Visible
                                || !string.IsNullOrEmpty(CompactStatus.Text);
+            if (DevMode.Shot && Environment.GetEnvironmentVariable("TESSA_DEV_FAKE") == "media") _lastPlay = now; // test
             SetMediaMode(!statusShown && (now - _lastPlay).TotalMilliseconds < MediaHoldMs);
+            var sideKey = (_mediaMode, statusShown, Bars.Visibility);
+            if (!sideKey.Equals(_sideKey)) { _sideKey = sideKey; UpdateCompactSides(); }
 
             if (!active && !_mediaMode && Bars.Visibility != Visibility.Visible)
             {
@@ -278,11 +288,12 @@ namespace Tessa
         const int MediaHoldMs = 1500, ShiftMs = 200;
         const double ClockDim = 0.7;
         bool _mediaMode;
+        (bool, bool, Visibility) _sideKey;
         DateTime _lastPlay = DateTime.MinValue, _barsFadeUntil = DateTime.MinValue, _shiftUntil = DateTime.MinValue;
 
         // Saat: ortadan sol kenara; çubuklar: sağ kenardan ortaya (ikisi de Compact gridinin tüm genişliğinde)
         double ClockLeftX() => -(Compact.ActualWidth - CompactClock.ActualWidth) / 2;
-        double BarsCenterX() => -(Compact.ActualWidth - Bars.ActualWidth) / 2;
+        double BarsCenterX() => -(Compact.ActualWidth - Bars.ActualWidth) / 2 + Bars.Margin.Right; // sağda pil payı var
 
         void SetMediaMode(bool on)
         {
@@ -294,6 +305,8 @@ namespace Tessa
                 {
                     ClockShift.BeginAnimation(TranslateTransform.XProperty, null);
                     ClockShift.X = ClockLeftX();
+                    BarsShift.BeginAnimation(TranslateTransform.XProperty, null);
+                    BarsShift.X = BarsCenterX(); // ada genişliği değişmiş olabilir
                 }
                 return;
             }
@@ -404,7 +417,9 @@ namespace Tessa
 
             // Kompakt görünümde yer dar: yalnızca kısa mesajlar yazı olarak gösterilir (gönderme durumu simgeyle)
             if (_flash != null && now < _flashUntil && _flash.Length <= 8) status = _flash;
+            if (DevMode.Shot && Environment.GetEnvironmentVariable("TESSA_DEV_FAKE") == "status") status = "04:59"; // test
             CompactStatus.Text = status;
+            UpdateCompactSides();
         }
 
         static string Fmt(TimeSpan t) =>
@@ -418,6 +433,8 @@ namespace Tessa
             PageSettings.Visibility = TabSettings.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             PageShelf.Visibility = TabShelf.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             PageTimer.Visibility = TabTimer.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+            if (sender != null) { _wxPageOpen = false; PageWeather.Visibility = Visibility.Collapsed; }
+            if (TabSettings.IsChecked == true) UpdateWxSettings();
         }
 
         // ---------- Medya ----------

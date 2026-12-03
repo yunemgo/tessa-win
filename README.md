@@ -83,7 +83,12 @@ yeniden girmen gerekir. Sadece tüm eşleşmeleri kaldırmak istediğinde kullan
 ## Gizlilik ve güvenlik
 - Dosyalar **sadece yerel ağda**, doğrudan PC ile telefon arasında gider. Bulut, hesap, aracı sunucu yok.
   Hiçbir veri toplanmaz.
-- İnternet sadece güncelleme kontrolü ve (isteğe bağlı) takvim için kullanılır.
+- İnternet sadece güncelleme kontrolü, (isteğe bağlı) takvim ve hava durumu için kullanılır.
+- **Hava durumu** açıkken seçtiğin şehrin ya da konumunun koordinatı (yaklaşık konum) yarım saatte bir
+  [Open-Meteo](https://open-meteo.com)'ya gönderilir; Ayarlar'da şehir ararken yazdığın metin de Open-Meteo'ya gider.
+  "Konumumu kullan" seçiliyse konumun Windows'tan alınır ve şehir adını bulmak için koordinat
+  [OpenStreetMap Nominatim](https://nominatim.openstreetmap.org)'e gönderilir (sadece konum ~5 km'den fazla değişince).
+  Hesap ya da anahtar yok. Ayarlar > Hava durumu > "Hava durumunu göster" kapatılırsa hiçbir istek yapılmaz.
 - Bağlantı **TLS ile şifrelidir**. PC kendi sertifikasını üretir, anahtarı PC'den çıkmaz.
 - Eşleşirken telefon PC'nin sertifika **parmak izini** kaydeder ve sonra sadece o PC'ye bağlanır. Parmak izi PC'de
   Ayarlar'da ve telefonda görünür: ikisi aynıysa araya giren yoktur. Eşleşmeyi en güvenlisi evde yapmaktır.
