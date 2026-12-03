@@ -7,19 +7,42 @@ using Microsoft.Win32;
 
 namespace Tessa
 {
-    /// <summary>Ayarlar > Tema (mod, renkler, paletler, özel renk, saydamlık, köşe, yazı, animasyon) ve
-    /// Ayarlar > Genel > Takvim (kompakt durum + maskeli adres düzenleyici).</summary>
+    /// <summary>
+    /// Ayarlar > Tema (mod, renkler, paletler, özel renk, opaklık, köşe, yazı, animasyon) ve
+    /// Ayarlar > Genel > Takvim (kompakt durum + maskeli adres düzenleyici).
+    ///
+    /// Kural: hiçbir seçim başka bir ayarı kendiliğinden değiştirmez.
+    ///  - Palet: tüm renkler (seçili tek vurgu rengi ve Windows vurgusu sıfırlanır). Modu değiştirmez.
+    ///  - Renkler (tek renk): sadece vurgu (AccentOverride; Özel'de özel vurgu).
+    ///  - Özel renk: sadece seçili hedef (Arka plan/Kart/Vurgu/Yazı); renk birebir uygulanır.
+    ///  - Mod: paletin koyu/açık sürümü (Derive). Özel renkler türetilmez; uyuşmazsa "Açık/Koyu moda geç" önerisi.
+    /// Ham renkler (RawTheme) ayara yazılır; saydamlık ve okunurluk sadece ekrana çizerken uygulanır (ResolveTheme).
+    /// Kullanıcının seçtiği yazı/vurgu okunurluk için değiştirilmez: "Okunması zor · Düzelt" uyarısı çıkar.
+    /// </summary>
     public partial class MainWindow
     {
         bool _themeUiReady;
         string _role = "Accent";
-        Theme _shown; // şu an uygulanmış (çözümlenmiş) tema
+        Theme _shown;          // ekranda uygulanan (çözümlenmiş) tema
+        string _readIssue;     // kullanıcının seçtiği renklerde okunurluk sorunu
+        ColorPicker _picker;
+        DateTime _lastLive = DateTime.MinValue;
+
+        /// <summary>"Renkler" satırı: sadece vurgu. İlk 8'i eski temaların vurguları.</summary>
+        static readonly (string Hex, string Name)[] AccentColors =
+        {
+            ("#B9A5FF", "Lavanta"), ("#7DD3FC", "Okyanus"), ("#86EFC5", "Mint"), ("#F9A8D4", "Gül"),
+            ("#FDC49B", "Şeftali"), ("#E4E4EA", "Gri"), ("#7C68EE", "Mor"), ("#E08A4F", "Turuncu"),
+            ("#F87171", "Kırmızı"), ("#FBBF24", "Sarı"),
+        };
 
         static readonly string[] PickColors =
         {
             "#F87171", "#FB923C", "#FBBF24", "#A3E635", "#34D399", "#2DD4BF", "#38BDF8", "#60A5FA",
             "#818CF8", "#A78BFA", "#E879F9", "#F472B6", "#FFFFFF", "#D4D4D8", "#52525B", "#18181B",
         };
+
+        bool IsCustom => _settings.Theme == Theme.CustomName && _settings.CustomTheme != null;
 
         // ---------- Çözümleme ----------
         Theme FindBase(string name)
@@ -52,16 +75,30 @@ namespace Tessa
             catch { return null; }
         }
 
-        /// <summary>Ayarlardan ekranda görünecek temayı üretir: mod, Windows vurgusu, saydamlık, okunurluk.</summary>
-        Theme ResolveTheme()
+        bool WantLight => _settings.ThemeMode == "Light" || (_settings.ThemeMode == "System" && WindowsIsLight());
+
+        /// <summary>Ham tema: palet (moda göre sürümü) ya da özel renkler + vurgu seçimi. Saydamlık/okunurluk yok.</summary>
+        Theme RawTheme()
         {
             var b = FindBase(_settings.Theme);
-            bool wantLight = _settings.ThemeMode == "Light" || (_settings.ThemeMode == "System" && WindowsIsLight());
-            var t = b.IsLight == wantLight ? b.Clone() : b.Derive(wantLight);
+            var t = IsCustom || b.IsLight == WantLight ? b.Clone() : b.Derive(WantLight);
             if (_settings.UseWinAccent) { var wa = WindowsAccent(); if (wa != null) t.Accent = wa; }
-            // Opak kartlı paletlerde kart da adayla aynı saydamlıkta olur
+            else if (!IsCustom && !string.IsNullOrEmpty(_settings.AccentOverride)) t.Accent = _settings.AccentOverride;
+            return t;
+        }
+
+        /// <summary>Ham temanın dört temel rengi (kart opak; saydamlık uygulanmadığı için her seferinde aynı).</summary>
+        PaletteCore RawCore(string name = "") => RawTheme().Core(name);
+
+        bool UserAccent => !_settings.UseWinAccent && (IsCustom || !string.IsNullOrEmpty(_settings.AccentOverride));
+
+        /// <summary>Ekranda görünecek tema: ham tema + opaklık + okunurluk (kullanıcının seçtiği renklere dokunmadan).</summary>
+        Theme ResolveTheme(out string issue)
+        {
+            var t = RawTheme();
             t.SetOpacity(_settings.Opacity > 0 ? _settings.Opacity : t.OpacityPercent);
-            t.EnsureReadable();
+            t.EnsureReadable(fixFg: !IsCustom, fixAccent: !UserAccent);
+            issue = IsCustom || UserAccent ? t.ReadIssue() : null;
             return t;
         }
 
@@ -70,7 +107,7 @@ namespace Tessa
         {
             if (string.IsNullOrEmpty(_settings.ThemeMode))
                 _settings.ThemeMode = FindBase(_settings.Theme).IsLight ? "Light" : "Dark";
-            _shown = ResolveTheme();
+            _shown = ResolveTheme(out _readIssue);
             _shown.Apply(Resources);
             Look.Apply(Resources, _settings.Corners, _settings.FontScale, _settings.AnimSpeed);
             Island.CornerRadius = _expanded ? new CornerRadius(0, 0, Look.IslandOpenR, Look.IslandOpenR)
@@ -81,26 +118,51 @@ namespace Tessa
         }
 
         // ---------- Arayüz ----------
+        static TextBlock CheckMark(double size)
+        {
+            var t = new TextBlock
+            {
+                Text = "", FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = size,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                IsHitTestVisible = false, Visibility = Visibility.Collapsed,
+            };
+            return t;
+        }
+
+        /// <summary>Yuvarlak renk noktası: seçiliyken dış halka ve ✓.</summary>
+        Grid Dot(string hex, double size, string tip, string autoId, Action click)
+        {
+            var c = Theme.C(hex);
+            var ring = new Border { Width = size + 6, Height = size + 6, CornerRadius = new CornerRadius((size + 6) / 2), BorderThickness = new Thickness(2), BorderBrush = Brushes.Transparent };
+            var fill = new Border
+            {
+                Width = size, Height = size, CornerRadius = new CornerRadius(size / 2), Background = new SolidColorBrush(c),
+                BorderThickness = new Thickness(1),
+            };
+            fill.SetResourceReference(Border.BorderBrushProperty, "Line");
+            var mark = CheckMark(size * 0.5);
+            mark.Foreground = Theme.Lum(c) > 0.4 ? Brushes.Black : Brushes.White;
+            var g = new Grid { Margin = new Thickness(0, 0, 3, 3), Cursor = Cursors.Hand, ToolTip = tip, Tag = hex, Background = Brushes.Transparent };
+            g.Children.Add(ring); g.Children.Add(fill); g.Children.Add(mark);
+            System.Windows.Automation.AutomationProperties.SetAutomationId(g, autoId);
+            g.MouseLeftButtonUp += (s, e) => click();
+            return g;
+        }
+
+        static void MarkDot(Grid g, bool on, Brush ringBrush)
+        {
+            ((Border)g.Children[0]).BorderBrush = on ? ringBrush : Brushes.Transparent;
+            g.Children[2].Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        }
+
         void BuildThemeUi()
         {
             ThemePanel.Children.Clear();
-            foreach (var t in Theme.All)
+            int i = 0;
+            foreach (var (hex, nm) in AccentColors)
             {
-                var bg = Theme.C(t.Bg); bg.A = 255;
-                var sw = new Border
-                {
-                    Width = 30, Height = 30, CornerRadius = new CornerRadius(15), Margin = new Thickness(0, 0, 6, 6),
-                    Background = new SolidColorBrush(bg), BorderThickness = new Thickness(2.5), Cursor = Cursors.Hand,
-                    Tag = t.Name, ToolTip = t.Name,
-                    Child = new System.Windows.Shapes.Ellipse
-                    {
-                        Width = 11, Height = 11, Fill = new SolidColorBrush(Theme.C(t.Accent)),
-                        HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
-                    },
-                };
-                var name = t.Name;
-                sw.MouseLeftButtonUp += (s, e) => PickTheme(name);
-                ThemePanel.Children.Add(sw);
+                var h = hex;
+                ThemePanel.Children.Add(Dot(hex, 24, nm + " (sadece vurgu rengi)", "Acc" + i++, () => PickAccent(h)));
             }
 
             PalettePanel.Children.Clear();
@@ -108,18 +170,24 @@ namespace Tessa
             BuildMyPalettes();
 
             ColorPanel.Children.Clear();
+            i = 0;
             foreach (var hex in PickColors)
             {
-                var c = new Border
-                {
-                    Width = 20, Height = 20, CornerRadius = new CornerRadius(10), Margin = new Thickness(0, 0, 5, 5),
-                    Background = new SolidColorBrush(Theme.C(hex)), Cursor = Cursors.Hand, ToolTip = hex,
-                    BorderThickness = new Thickness(1),
-                };
-                c.SetResourceReference(Border.BorderBrushProperty, "Line");
                 var h = hex;
-                c.MouseLeftButtonUp += (s, e) => SetCustomColor(h);
-                ColorPanel.Children.Add(c);
+                ColorPanel.Children.Add(Dot(hex, 16, hex, "Col" + i++, () => SetRoleColor(h, save: true)));
+            }
+
+            if (_picker == null)
+            {
+                _picker = new ColorPicker();
+                _picker.Changing += c =>
+                {
+                    if ((DateTime.Now - _lastLive).TotalMilliseconds < 30) return; // sürüklerken anında önizleme, en sık ~30 ms
+                    _lastLive = DateTime.Now;
+                    SetRoleColor(Theme.Hex(c), save: false);
+                };
+                _picker.Committed += c => SetRoleColor(Theme.Hex(c), save: true);
+                PickerHost.Child = _picker;
             }
 
             _themeUiReady = false;
@@ -137,8 +205,8 @@ namespace Tessa
             };
         }
 
-        /// <summary>Küçük önizleme kartı: arka plan, kart, vurgu ve "Aa" yazısı paletin kendi renkleriyle.</summary>
-        FrameworkElement PaletteCard(Theme t, bool mine)
+        /// <summary>Küçük önizleme kartı: arka plan, kart, vurgu ve "Aa" yazısı paletin kendi renkleriyle; seçiliyken çerçeve ve ✓.</summary>
+        FrameworkElement PaletteCard(Theme t, bool mine, string label = null, Action click = null)
         {
             var bg = Theme.C(t.Bg); bg.A = 255;
             var card = Theme.Over(Theme.C(t.Card), bg);
@@ -158,23 +226,34 @@ namespace Tessa
                 Text = "Aa", FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = new SolidColorBrush(Theme.C(t.Fg)),
                 Margin = new Thickness(6, 3, 0, 0),
             });
+            // Seçili işareti: sağ üstte vurgu renginde küçük daire içinde ✓
+            var badge = new Border
+            {
+                Width = 16, Height = 16, CornerRadius = new CornerRadius(8), HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 3, 3, 0), Visibility = Visibility.Collapsed,
+                Child = new TextBlock { Text = "", FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 9,
+                                        HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
+            };
+            badge.SetResourceReference(Border.BackgroundProperty, "Accent");
+            ((TextBlock)badge.Child).SetResourceReference(TextBlock.ForegroundProperty, "OnAccent");
+            g.Children.Add(badge);
             var frame = new Border
             {
                 Background = new SolidColorBrush(bg), CornerRadius = new CornerRadius(9), BorderThickness = new Thickness(2),
                 Child = g, Tag = t.Name, Cursor = Cursors.Hand,
             };
-            var label = new TextBlock
+            var text = new TextBlock
             {
-                Text = t.Name, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, Width = 62, Margin = new Thickness(0, 2, 0, 0),
+                Text = label ?? t.Name, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, Width = 62, Margin = new Thickness(0, 2, 0, 0),
             };
-            label.SetResourceReference(TextBlock.FontSizeProperty, "F9");
-            label.SetResourceReference(TextBlock.ForegroundProperty, "SubFg");
-            var box = new StackPanel { Margin = new Thickness(0, 0, 4, 6), Tag = t.Name, Cursor = Cursors.Hand, ToolTip = t.Name, Background = Brushes.Transparent };
+            text.SetResourceReference(TextBlock.FontSizeProperty, "F9");
+            text.SetResourceReference(TextBlock.ForegroundProperty, "SubFg");
+            var box = new StackPanel { Margin = new Thickness(0, 0, 4, 6), Tag = t.Name, Cursor = Cursors.Hand, ToolTip = label ?? t.Name, Background = Brushes.Transparent };
             box.Children.Add(frame);
-            box.Children.Add(label);
+            box.Children.Add(text);
             System.Windows.Automation.AutomationProperties.SetAutomationId(box, "Pal_" + t.Name);
             var name = t.Name;
-            box.MouseLeftButtonUp += (s, e) => PickTheme(name);
+            box.MouseLeftButtonUp += (s, e) => { if (click != null) click(); else PickTheme(name); };
             if (mine)
             {
                 var del = new MenuItem { Header = "Sil" };
@@ -187,52 +266,129 @@ namespace Tessa
         void BuildMyPalettes()
         {
             MyPalettePanel.Children.Clear();
+            // Özel renkler varsa en başta "Özel" kartı: palete geçtikten sonra özel renklere geri dönülebilsin
+            if (_settings.CustomTheme != null)
+                MyPalettePanel.Children.Add(PaletteCard(Theme.FromCore(_settings.CustomTheme), mine: false, "Özel",
+                    () => { _settings.Theme = Theme.CustomName; _settings.AccentOverride = null; ApplyLook(save: true); }));
             foreach (var p in _settings.MyPalettes) MyPalettePanel.Children.Add(PaletteCard(Theme.FromCore(p), mine: true));
-            MyPalettePanel.Visibility = _settings.MyPalettes.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            MyPalettePanel.Visibility = MyPalettePanel.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        /// <summary>Seçili tema işareti, ad, renk kutusu, saydamlık yazısı.</summary>
+        /// <summary>Seçili işaretleri, ad, renk seçici, hex, uyarı ve opaklık yazısı.</summary>
         void RefreshThemeUi()
         {
-            if (ThemePanel == null || _shown == null) return;
+            if (ThemePanel == null || _shown == null || _picker == null) return;
             var mark = new SolidColorBrush(Theme.C(_shown.Accent));
-            foreach (Border b in ThemePanel.Children)
-                b.BorderBrush = (string)b.Tag == _settings.Theme ? mark : Brushes.Transparent;
+            var fgMark = new SolidColorBrush(Theme.C(_shown.Fg));
+
+            // Renkler: seçili vurgu
+            string selAccent = _settings.UseWinAccent ? null : IsCustom ? _settings.CustomTheme.Accent : _settings.AccentOverride;
+            foreach (Grid g in ThemePanel.Children)
+                MarkDot(g, selAccent != null && string.Equals((string)g.Tag, selAccent, StringComparison.OrdinalIgnoreCase), fgMark);
+            // Özel renklerde "paletin rengi" yok: düğme yerinde kalır (liste kaymasın), pasif olur
+            PaletteAccentBtn.IsEnabled = !IsCustom;
+            PaletteAccentBtn.Opacity = IsCustom ? 0.45 : 1;
+            PaletteAccentBtn.ToolTip = IsCustom ? "Özel renklerde vurguyu Renkler ya da Özel renk > Vurgu ile seç" : "Vurgu rengini seçili paletin kendi rengine döndürür";
+            PaletteAccentBtn.Style = (Style)FindResource(!IsCustom && !_settings.UseWinAccent && string.IsNullOrEmpty(_settings.AccentOverride) ? "AccentBtn" : "PillBtn");
+
+            // Paletler (Özel kartı dahil)
             foreach (var panel in new[] { PalettePanel, MyPalettePanel })
                 foreach (StackPanel sp in panel.Children)
-                    ((Border)sp.Children[0]).BorderBrush = (string)sp.Tag == _settings.Theme ? mark : Brushes.Transparent;
-            ThemeName.Text = _settings.Theme;
+                {
+                    bool on = (string)sp.Tag == _settings.Theme || (IsCustom && (string)sp.Tag == Theme.CustomName && sp.ToolTip as string == "Özel");
+                    var frame = (Border)sp.Children[0];
+                    frame.BorderBrush = on ? mark : Brushes.Transparent;
+                    ((Grid)frame.Child).Children[3].Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+                }
+
+            string name = _settings.Theme;
+            if (!IsCustom && !_settings.UseWinAccent && !string.IsNullOrEmpty(_settings.AccentOverride))
+                name += " · " + (AccentColors.FirstOrDefault(a => string.Equals(a.Hex, _settings.AccentOverride, StringComparison.OrdinalIgnoreCase)).Name ?? "özel vurgu");
+            if (_settings.UseWinAccent) name += " · Windows vurgusu";
+            ThemeName.Text = name;
+            ThemeName.ToolTip = name;
+
             _themeUiReady = false;
             OpacitySlider.Value = _shown.OpacityPercent;
             OpacityText.Text = "%" + _shown.OpacityPercent;
             var cur = RoleColor(_role);
+            _picker.SetColor(Theme.C(cur));
+            foreach (Grid g in ColorPanel.Children)
+                MarkDot(g, string.Equals((string)g.Tag, cur, StringComparison.OrdinalIgnoreCase), fgMark);
             HexPreview.Background = new SolidColorBrush(Theme.C(cur));
             if (!HexBox.IsKeyboardFocused) { HexBox.Text = cur; HexWarn.Text = ""; }
             _themeUiReady = true;
+
+            // Uyarı ve mod önerisi
+            bool customLight = IsCustom && FindBase(Theme.CustomName).IsLight;
+            bool modeMismatch = IsCustom && customLight != WantLight;
+            ReadWarnText.Text = _readIssue != null ? "Okunması zor: " + _readIssue.ToLowerInvariant() : modeMismatch
+                ? (customLight ? "Arka plan açık ama mod Koyu." : "Arka plan koyu ama mod Açık.") : "";
+            FixReadBtn.Visibility = _readIssue != null ? Visibility.Visible : Visibility.Collapsed;
+            ModeSuggestBtn.Content = customLight ? "Açık moda geç" : "Koyu moda geç";
+            ModeSuggestBtn.Visibility = modeMismatch ? Visibility.Visible : Visibility.Collapsed;
+            ReadWarn.Visibility = _readIssue != null || modeMismatch ? Visibility.Visible : Visibility.Collapsed;
         }
 
+        /// <summary>Seçili hedefin ham rengi (okunurluk düzeltmesi olmadan): kullanıcı ne seçtiyse o.</summary>
         string RoleColor(string role)
         {
-            var core = _shown.Core("");
+            var core = RawCore();
             return role switch { "Bg" => core.Bg, "Card" => core.Card, "Fg" => core.Fg, _ => core.Accent };
         }
 
-        void PickTheme(string name)
+        void SetModeRadios()
         {
-            _settings.Theme = name;
-            // Paletin kendi türü (açık/koyu) seçilir; "Windows'a uy" seçiliyse o kalır
-            if (_settings.ThemeMode != "System")
-                _settings.ThemeMode = FindBase(name).IsLight ? "Light" : "Dark";
             _themeUiReady = false;
             (_settings.ThemeMode == "Light" ? ModeLight : _settings.ThemeMode == "System" ? ModeSystem : ModeDark).IsChecked = true;
             _themeUiReady = true;
+        }
+
+        /// <summary>Palet: tüm renkler. Tek vurgu seçimi ve Windows vurgusu sıfırlanır; mod aynen kalır.</summary>
+        void PickTheme(string name)
+        {
+            _settings.Theme = name;
+            _settings.AccentOverride = null;
+            _settings.UseWinAccent = false;
+            WinAccentCheck.IsChecked = false;
             ApplyLook(save: true);
         }
+
+        /// <summary>Renkler: sadece vurgu. null = paletin kendi vurgusu.</summary>
+        void PickAccent(string hex)
+        {
+            _settings.UseWinAccent = false; // seçilen vurgu görünsün diye (vurgu ayarının kendisi)
+            WinAccentCheck.IsChecked = false;
+            if (IsCustom) { if (hex != null) _settings.CustomTheme.Accent = hex; }
+            else _settings.AccentOverride = hex;
+            ApplyLook(save: true);
+        }
+
+        void PaletteAccent_Click(object s, RoutedEventArgs e) => PickAccent(null);
 
         void ThemeMode_Checked(object s, RoutedEventArgs e)
         {
             if (!_themeUiReady) return;
             _settings.ThemeMode = (string)((FrameworkElement)s).Tag;
+            ApplyLook(save: true);
+        }
+
+        void ModeSuggest_Click(object s, RoutedEventArgs e)
+        {
+            _settings.ThemeMode = FindBase(Theme.CustomName).IsLight ? "Light" : "Dark";
+            SetModeRadios();
+            ApplyLook(save: true);
+        }
+
+        /// <summary>"Düzelt": seçilen yazı/vurgu rengini en yakın okunur tona çeker (sadece basınca).</summary>
+        void FixRead_Click(object s, RoutedEventArgs e)
+        {
+            var t = RawTheme();
+            t.SetOpacity(_settings.Opacity > 0 ? _settings.Opacity : t.OpacityPercent);
+            t.EnsureReadable(fixFg: true, fixAccent: true);
+            string fg = Theme.Hex(Theme.C(t.Core("").Fg)), acc = t.Core("").Accent;
+            if (IsCustom) { _settings.CustomTheme.Fg = fg; _settings.CustomTheme.Accent = acc; }
+            else if (!string.IsNullOrEmpty(_settings.AccentOverride)) _settings.AccentOverride = acc;
             ApplyLook(save: true);
         }
 
@@ -276,32 +432,38 @@ namespace Tessa
             if (t.Length == 7 && System.Text.RegularExpressions.Regex.IsMatch(t, "^#[0-9A-Fa-f]{6}$"))
             {
                 HexWarn.Text = "";
-                SetCustomColor(t.ToUpperInvariant());
+                SetRoleColor(t.ToUpperInvariant(), save: true);
             }
             else HexWarn.Text = t.Length >= 7 ? "Geçersiz" : "";
         }
 
-        /// <summary>Görünen temanın seçili rolünü (arka plan/kart/vurgu/yazı) değiştirir; sonuç "Özel" tema olur.</summary>
-        void SetCustomColor(string hex)
+        /// <summary>
+        /// Özel renk: sadece seçili hedef (arka plan/kart/vurgu/yazı) değişir, renk birebir uygulanır; sonuç "Özel".
+        /// Başlangıç: zaten Özel'se kayıtlı özel renkler, değilse görünen paletin ham renkleri (mod sürümü + vurgu seçimi).
+        /// </summary>
+        void SetRoleColor(string hex, bool save)
         {
-            var core = _shown.Core(Theme.CustomName);
+            var src = IsCustom ? _settings.CustomTheme : RawCore(Theme.CustomName);
+            var core = new PaletteCore { Name = Theme.CustomName, Bg = src.Bg, Card = src.Card, Accent = src.Accent, Fg = src.Fg };
             switch (_role)
             {
                 case "Bg": core.Bg = hex; break;
                 case "Card": core.Card = hex; break;
                 case "Fg": core.Fg = hex; break;
-                default: core.Accent = hex; _settings.UseWinAccent = false; WinAccentCheck.IsChecked = false; break;
+                default:
+                    core.Accent = hex;
+                    // Vurgu seçildi: Windows vurgusu açıksa seçilen renk görünmezdi
+                    if (_settings.UseWinAccent) { _settings.UseWinAccent = false; WinAccentCheck.IsChecked = false; }
+                    break;
             }
+            bool wasCustomCard = _settings.CustomTheme != null;
             _settings.CustomTheme = core;
             _settings.Theme = Theme.CustomName;
-            if (_settings.ThemeMode != "System")
-                _settings.ThemeMode = Theme.FromCore(core).IsLight ? "Light" : "Dark";
-            _themeUiReady = false;
-            (_settings.ThemeMode == "Light" ? ModeLight : _settings.ThemeMode == "System" ? ModeSystem : ModeDark).IsChecked = true;
-            _themeUiReady = true;
-            ApplyLook(save: true);
-            if (_role == "Fg" && !string.Equals(_shown.Core("").Fg, hex, StringComparison.OrdinalIgnoreCase))
-                HexWarn.Text = "Okunur olsun diye ayarlandı";
+            _settings.AccentOverride = null; // vurgu seçimi özel renklerin içine alındı (görünüm aynı)
+            if (!wasCustomCard) BuildMyPalettes();
+            ApplyLook(save);
+            if (save) BuildMyPalettes(); // "Özel" kartının önizlemesi güncel olsun
+            if (save) RefreshThemeUi();
         }
 
         void SavePalette_Click(object s, RoutedEventArgs e)
@@ -315,10 +477,11 @@ namespace Tessa
             name = name.Trim();
             if (name == Theme.CustomName || Theme.All.Any(t => t.Name == name) || Theme.Palettes.Any(t => t.Name == name))
                 name += " (benim)";
-            var core = _shown.Core(name);
+            var core = RawCore(name); // ham renkler: okunurluk düzeltmesi ve saydamlık karışmaz
             _settings.MyPalettes.RemoveAll(p => p.Name == name);
             _settings.MyPalettes.Add(core);
             _settings.Theme = name;
+            _settings.AccentOverride = null; // vurgu paletin içinde
             BuildMyPalettes();
             ApplyLook(save: true);
             Note("Palet kaydedildi");
@@ -330,7 +493,7 @@ namespace Tessa
             if (_settings.Theme == name)
             {
                 // Silinen palet seçiliyse aynı renkler "Özel" olarak kalır, görünüm değişmez
-                _settings.CustomTheme = _shown.Core(Theme.CustomName);
+                _settings.CustomTheme = RawCore(Theme.CustomName);
                 _settings.Theme = Theme.CustomName;
             }
             BuildMyPalettes();

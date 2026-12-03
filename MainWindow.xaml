@@ -1095,8 +1095,13 @@
                                         <RadioButton x:Name="ModeSystem" Content="Windows'a uy" GroupName="tmode" Style="{StaticResource Opt}" Tag="System" Checked="ThemeMode_Checked"/>
                                     </WrapPanel>
 
-                                    <TextBlock Text="Renkler" Style="{StaticResource Sub}"/>
+                                    <TextBlock Text="Renkler (sadece vurgu)" Style="{StaticResource Sub}"/>
                                     <WrapPanel x:Name="ThemePanel"/>
+                                    <WrapPanel>
+                                        <Button x:Name="PaletteAccentBtn" Style="{StaticResource PillBtn}" Content="Paletin rengi" Click="PaletteAccent_Click"
+                                                Margin="0,2,4,0" ToolTip="Vurgu rengini seçili paletin kendi rengine döndürür"
+                                                AutomationProperties.AutomationId="PaletteAccentBtn"/>
+                                    </WrapPanel>
 
                                     <TextBlock Text="Paletler" Style="{StaticResource Sub}"/>
                                     <WrapPanel x:Name="PalettePanel"/>
@@ -1104,7 +1109,7 @@
                                     <TextBlock Text="Benim paletlerim" Style="{StaticResource Sub}"/>
                                     <WrapPanel x:Name="MyPalettePanel"/>
                                     <TextBlock x:Name="MyPaletteHint" Style="{StaticResource Sub}" Margin="0,0,0,4"
-                                               Text="Özel renklerle bir kombinasyon yap, sonra kaydet. Silmek için palete sağ tıkla."/>
+                                               Text="Özel renklerle bir kombinasyon yap, sonra kaydet. Silmek için kendi paletine sağ tıkla."/>
                                     <WrapPanel>
                                         <Button Style="{StaticResource PillBtn}" Content="Paletimi kaydet" Click="SavePalette_Click" Margin="0,0,4,4"
                                                 ToolTip="Şu an görünen renkleri ad vererek saklar"/>
@@ -1117,25 +1122,46 @@
                                         <RadioButton x:Name="RoleAccent" Content="Vurgu" GroupName="crole" Style="{StaticResource Opt}" Tag="Accent" Checked="Role_Checked" IsChecked="True"/>
                                         <RadioButton x:Name="RoleFg" Content="Yazı" GroupName="crole" Style="{StaticResource Opt}" Tag="Fg" Checked="Role_Checked"/>
                                     </WrapPanel>
-                                    <WrapPanel x:Name="ColorPanel" Margin="0,4,0,0"/>
+                                    <!-- Geçişli renk seçici (ColorPicker.cs): kare alan + ton + koyuluk -->
+                                    <Border x:Name="PickerHost" Margin="0,6,0,0" HorizontalAlignment="Left"/>
+                                    <WrapPanel x:Name="ColorPanel" Margin="0,8,0,0"/>
                                     <DockPanel Margin="0,4,0,0">
                                         <Border x:Name="HexPreview" Width="22" Height="22" CornerRadius="11" Margin="0,0,6,0"
                                                 BorderThickness="1" BorderBrush="{DynamicResource Line}"/>
                                         <TextBox x:Name="HexBox" Style="{StaticResource Box}" Width="86" FontSize="{DynamicResource F12}"
-                                                 MaxLength="7" TextChanged="HexBox_TextChanged" ToolTip="Renk kodu, ör. #7C68EE"/>
+                                                 MaxLength="7" TextChanged="HexBox_TextChanged" ToolTip="Renk kodu (isteğe bağlı), ör. #7C68EE"/>
                                         <TextBlock x:Name="HexWarn" Style="{StaticResource Sub}" Margin="4,0,0,0" VerticalAlignment="Center"/>
                                     </DockPanel>
+                                    <!-- Okunurluk uyarısı ve mod önerisi: hiçbir şey kendiliğinden değişmez, sadece basınca -->
+                                    <Border x:Name="ReadWarn" Visibility="Collapsed" Margin="0,6,4,0" Padding="8,6" CornerRadius="{DynamicResource RBox}"
+                                            Background="{DynamicResource BtnBg}">
+                                        <StackPanel>
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xE7BA;" FontFamily="{StaticResource Icons}" FontSize="{DynamicResource F11}" Foreground="#F5A524"
+                                                           VerticalAlignment="Top" Margin="0,2,6,0"/>
+                                                <TextBlock x:Name="ReadWarnText" Style="{StaticResource Sub}" Margin="0" TextWrapping="Wrap" MaxWidth="180"
+                                                           Foreground="{DynamicResource Fg}"/>
+                                            </StackPanel>
+                                            <WrapPanel Margin="0,6,0,0">
+                                                <Button x:Name="FixReadBtn" Style="{StaticResource PillBtn}" Content="Düzelt" Click="FixRead_Click" Margin="0,0,4,0"
+                                                        ToolTip="Yazı ve vurgu rengini en yakın okunur tona çeker" AutomationProperties.AutomationId="FixReadBtn"/>
+                                                <Button x:Name="ModeSuggestBtn" Style="{StaticResource PillBtn}" Content="Açık moda geç" Click="ModeSuggest_Click" Margin="0,0,4,0"
+                                                        AutomationProperties.AutomationId="ModeSuggestBtn"/>
+                                            </WrapPanel>
+                                        </StackPanel>
+                                    </Border>
                                     <CheckBox x:Name="WinAccentCheck" Style="{StaticResource Toggle}" Margin="0,10,0,0" Click="WinAccent_Click">
                                         <TextBlock Text="Windows vurgu rengini kullan" TextWrapping="Wrap"/>
                                     </CheckBox>
 
                                     <DockPanel Margin="0,10,0,4">
                                         <TextBlock x:Name="OpacityText" DockPanel.Dock="Right" Style="{StaticResource Sub}" Margin="0"/>
-                                        <TextBlock Text="Saydamlık" Style="{StaticResource Sub}" Margin="0"/>
+                                        <TextBlock Text="Opaklık" Style="{StaticResource Sub}" Margin="0"/>
                                     </DockPanel>
                                     <Slider x:Name="OpacitySlider" Style="{StaticResource VolSlider}" Minimum="83" Maximum="100"
                                             ValueChanged="Opacity_Changed" Margin="0,0,4,0"
-                                            ToolTip="Sola: arkası daha çok görünür. Yazılar okunur kalsın diye %83'ün altına inmez."/>
+                                            ToolTip="%100 = tamamen opak. Sola çektikçe ada daha şeffaf olur (en az %83, yazılar okunur kalsın)."
+                                            AutomationProperties.AutomationId="OpacitySlider"/>
 
                                     <TextBlock Text="Köşeler" Style="{StaticResource Sub}"/>
                                     <WrapPanel>

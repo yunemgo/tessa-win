@@ -3,6 +3,18 @@
 En yeni sürüm en üstte. Tessa açıksa güncellemek için: adaya sağ tıkla > Ayarlar > Güncelle.
 Tüm sürümler: [Releases](https://github.com/yunemgo/tessa-win/releases)
 
+## v24 (2026-12-03)
+- Tema ayarları düzeltildi: bir seçim artık başka bir ayarı kendiliğinden değiştirmiyor.
+  - Palet seçmek bütün renkleri değiştirir ama modu (Koyu/Açık) değiştirmez. Açık moddayken koyu bir palet seçince o paletin açık hâli gelir.
+  - "Renkler" satırı artık sadece vurgu rengini değiştirir; "Paletin rengi" ile paletin kendi vurgusuna dönülür.
+  - Windows vurgusu açıkken renk ya da palet seçince seçtiğin renk görünür (eskiden Windows'un rengi kalıyordu).
+  - Özel renk sadece seçtiğin hedefi (Arka plan / Kart / Vurgu / Yazı) değiştirir ve renk tam olarak seçtiğin gibi uygulanır. Bir renge tıklayınca kart ya da yazı renginin kendiliğinden kayması düzeldi.
+- Yeni renk seçici: kare renk alanı, yanında ton çubuğu ve altında koyuluk/açıklık kaydırıcısı. Sürükledikçe ada anında değişir. Renk kodu kutusu ve hazır renk noktaları isteyen için duruyor.
+- Seçili olan her zaman belli: seçili renk ve palette ✓ işareti, özel renk hedefi dolu görünür. Özel renklerin "Benim paletlerim"de "Özel" kartı olarak durur, palet denedikten sonra ona geri dönebilirsin.
+- Seçtiğin renkler okunmayı zorlaştırırsa "Okunması zor" uyarısı ve "Düzelt" düğmesi çıkar. Koyu moddayken açık bir arka plan seçersen "Açık moda geç" önerisi gelir; basmazsan hiçbir şey değişmez.
+- "Saydamlık" etiketi "Opaklık" oldu (%100 = tamamen opak). Kayıtlı değerin aynen kalır.
+- Eski 8 tema (Lavanta, Okyanus, Mint, Gül, Şeftali, Grafit, Bulut, Kum) Paletler'e taşındı, renkleri aynı. Mevcut temanın görünümü değişmez.
+
 ## v23 (2026-12-03)
 - Kapalı adada solda hava durumu (simge ve sıcaklık), sağda pil yüzdesi. Şarjdayken şimşek işareti çıkar, pil %20'nin altındaysa kırmızı olur.
 - Müzik çalarken eski düzen aynen duruyor (solda soluk saat, ortada çubuklar), pil yine sağda. Solda sayaç ya da aktarım görünürken hava gizlenir.

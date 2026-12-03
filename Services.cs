@@ -59,6 +59,8 @@ namespace Tessa
         public string AnimSpeed { get; set; } = "Normal";
         /// <summary>Özel renk seçiciyle oluşturulan, henüz kaydedilmemiş kombinasyon (Theme = "Özel" iken kullanılır).</summary>
         public PaletteCore CustomTheme { get; set; }
+        /// <summary>Ayarlar > Tema > Renkler: paletin vurgusunun yerine (sadece vurgu). null = paletin kendi rengi. Palet seçince sıfırlanır.</summary>
+        public string AccentOverride { get; set; }
         /// <summary>"Paletimi kaydet" ile saklanan paletler.</summary>
         public List<PaletteCore> MyPalettes { get; set; } = new List<PaletteCore>();
         /// <summary>Raf görünümü: Big, Small, List.</summary>

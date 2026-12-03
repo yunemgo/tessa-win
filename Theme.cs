@@ -38,10 +38,10 @@ namespace Tessa
                         Fg = "#3A2D20", Sub = "#8A7660", Accent = "#E08A4F", OnAccent = "#FFFFFF", Line = "#1A3A2A18" },
         };
 
-        /// <summary>Hazır paletler: arka plan, kart, vurgu ve yazı birlikte. Grafit mevcut temanın aynısı.</summary>
+        /// <summary>Hazır paletler: arka plan, kart, vurgu ve yazı birlikte. Eski 8 tema (değerleri aynen) + yeni paletler; Grafit bir kez.</summary>
         public static readonly Theme[] Palettes =
         {
-            All[5],
+            All[0], All[1], All[2], All[3], All[4], All[5], All[6], All[7],
             FromCore("Gece mavisi",    "#0F1629", "#1A2440", "#6EA8FE", "#EAF1FF"),
             FromCore("Derin okyanus",  "#06202B", "#0D3340", "#2DD4BF", "#E6FBFF"),
             FromCore("Orman",          "#0F1C14", "#1A2E21", "#7BD88F", "#EAF7EE"),
@@ -217,12 +217,23 @@ namespace Tessa
             return best;
         }
 
-        /// <summary>Okunurluk hedefleri tutmayan renkleri en az değişiklikle düzeltir. Tutan renklere dokunmaz.</summary>
-        public void EnsureReadable()
+        /// <summary>
+        /// Okunurluk hedefleri tutmayan renkleri en az değişiklikle düzeltir. Tutan renklere dokunmaz.
+        /// fixFg/fixAccent false: kullanıcının kendi seçtiği yazı/vurgu rengi aynen kalır (uyarı ReadIssue ile gösterilir);
+        /// türetilen renkler (ikincil yazı, vurgu düğmesindeki yazı) her zaman okunur yapılır.
+        /// </summary>
+        public void EnsureReadable(bool fixFg = true, bool fixAccent = true)
         {
             var surf = Surfaces();
-            Fg = Hex(Push(Opaque(C(Fg)), surf, FgTarget));
+            if (fixFg) Fg = Hex(Push(Opaque(C(Fg)), surf, FgTarget));
             Sub = Hex(Push(Opaque(C(Sub)), surf, SubTarget));
+            if (!fixAccent)
+            {
+                var acc = Opaque(C(Accent));
+                var dk = IsLight ? Color.FromRgb(0x14, 0x14, 0x1A) : Opaque(C(Bg));
+                OnAccent = Hex(Ratio(dk, acc) >= Ratio(Colors.White, acc) ? dk : Colors.White);
+                return;
+            }
             var a = Push(Opaque(C(Accent)), surf, AccentTarget);
             // Vurgu düğmesi: üstündeki yazı (koyu ya da beyaz) 4.5:1 olsun; olmuyorsa vurguyu biraz daha kaydır
             var on = Opaque(C(OnAccent));
@@ -237,6 +248,20 @@ namespace Tessa
             }
             Accent = Hex(a);
             OnAccent = Hex(on);
+        }
+
+        /// <summary>
+        /// Kullanıcının seçtiği renklerde okunurluk sorunu (uyarı metni) ya da null. Eşikler: yazı 4.5:1, vurgu düğmesindeki
+        /// yazı 4.5:1, vurgunun zeminde yazı olarak görünmesi 3:1. Zeminler en kötü durum (Surfaces).
+        /// </summary>
+        public string ReadIssue()
+        {
+            var surf = Surfaces();
+            var fg = Opaque(C(Fg)); var a = Opaque(C(Accent)); var on = Opaque(C(OnAccent));
+            if (MinRatio(fg, surf) < 4.5) return "Yazı zeminde zor okunuyor";
+            if (Ratio(on, a) < 4.5) return "Vurgu düğmelerindeki yazı zor okunuyor";
+            if (MinRatio(a, surf) < 3) return "Vurgu rengi zeminde zor seçiliyor";
+            return null;
         }
 
         /// <summary>Saydamlığı (yüzde) uygular. Opak kartlar adayla aynı saydamlıkta olur, beyaz/siyah katman kartlara dokunmaz.</summary>
