@@ -3,6 +3,16 @@
 En yeni sürüm en üstte. Tessa açıksa güncellemek için: adaya sağ tıkla > Ayarlar > Güncelle.
 Tüm sürümler: [Releases](https://github.com/yunemgo/tessa-win/releases)
 
+## v20 (2026-12-03)
+- Cihaz kartları artık ada açılıp kapanırken kaymıyor ve zıplamıyor, hep aynı yerde duruyor.
+- Ayarlar'da "Cihaz kartları: Yan yana / Alt alta" seçimi. Alt alta düzende 3-4 cihaz 2x2 dizilir; yan yana düzende kartlar sığacak kadar küçülür.
+- Kartın genişliği sol alt köşesinden sürüklenerek ayarlanıyor. Raf ile cihazlar arasındaki ayraç kaldırıldı.
+- Alttaki "Tabletten geldi" yazısı kalktı: dosya gelince o cihazın kartında birkaç saniye "1 dosya geldi" yazıyor. Gönderim durumu da hedef kartta görünüyor.
+- En fazla 4 cihaz eşleşebiliyor; 5. cihazda "En fazla 4 cihaz; önce birini kaldır" uyarısı çıkıyor. Ayarlar'da her cihazın yanında "Kaldır" butonu var.
+- Yeni eşleşen cihazın adı "Cihaz 1", "Cihaz 2" gibi oluyor; kartta altında cihazın model kodu görünüyor. Adı kalem simgesiyle değiştirebilirsin. Mevcut cihaz adları değişmedi.
+- Aynı cihaz yeniden eşleşince adını, kart genişliğini ve yerini koruyor.
+- Arayüzde "telefon/tablet" yerine genel "cihaz" ifadesi kullanılıyor.
+
 ## v19 (2026-12-03)
 - Raf artık masaüstündeki dosyalar gibi çalışıyor: boş yerde basılı tutup sürükleyerek seçim, Ctrl+tık, Shift+tık, Ctrl+A. Boşa tıklayınca seçim kalkıyor, seçili öğeler daha belirgin.
 - Raftaki öğeleri (birden fazla da olur) cihaz kartına sürükleyince o cihaza gidiyor; bırakırken kart vurgulanıyor.

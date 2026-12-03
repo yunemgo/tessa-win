@@ -56,7 +56,7 @@ namespace Tessa
         DateTime _lastUpdCheck = DateTime.MinValue;
         Updater.Info _upd;
         readonly Stack<List<(int Idx, string Path)>> _undo = new Stack<List<(int Idx, string Path)>>();
-        class DevCard { public string Token; public TextBlock StatusTb; public CheckBox Auto; public Border Root; public TextBlock Hint; public StackPanel Tx; public TextBlock TxName, TxInfo; public Border TxFill; public ScaleTransform TxScale; public Button TxClose; }
+        class DevCard { public string Token; public TextBlock NameTb, StatusTb; public CheckBox Auto; public Border Root; public Grid Zone; public TextBlock Hint; public StackPanel Tx; public TextBlock TxName, TxInfo; public Border TxFill; public ScaleTransform TxScale; public Button TxClose; public bool Compact; public string Note; public DateTime NoteUntil; public int Recv; }
         readonly HashSet<string> _sel = new HashSet<string>();
         readonly List<DevCard> _cards = new List<DevCard>();
         string _cardsKey = "";
@@ -90,7 +90,7 @@ namespace Tessa
             SetupBridge();
 
             ShelfList.ItemsSource = _shelf;
-            DevCol.Width = new GridLength(Math.Max(110, _settings.DevColWidth));
+            UpdateLayoutBtns();
             ApplyShelfView();
             foreach (var p in _settings.Shelf) AddToShelf(p, save: false);
             UpdateShelfHint();
@@ -508,7 +508,7 @@ namespace Tessa
             }
         }
 
-        // ---------- Tablet (Tessa Köprüsü: doğrudan bağlantı) ----------
+        // ---------- Cihazlar (Tessa Köprüsü: doğrudan bağlantı) ----------
         void Flash(string msg, int seconds = 4)
         {
             _flash = msg;
@@ -519,14 +519,19 @@ namespace Tessa
 
         void SetupBridge()
         {
-            _bridge.Received += path => Dispatcher.BeginInvoke(new Action(() => OnReceivedFromTablet(path)));
+            _bridge.Received += (path, token) => Dispatcher.BeginInvoke(new Action(() => OnReceived(path, token)));
             _bridge.Paired += () => Dispatcher.BeginInvoke(new Action(() =>
             {
                 _cardsKey = "";
                 RefreshBridgeUi();
-                TabletStatus.Text = "Yeni cihaz eşleşti";
-                Flash("Yeni cihaz eşleşti", 5);
+                Note("Yeni cihaz eşleşti");
                 WizOnPaired();
+            }));
+            _bridge.PairRejected += model => Dispatcher.BeginInvoke(new Action(() =>
+            {
+                var msg = $"En fazla {BridgeServer.MaxDevices} cihaz; önce birini kaldır (Ayarlar > Cihazlar)";
+                Note(msg);
+                Tray.Current?.Notify((string.IsNullOrEmpty(model) ? "Yeni cihaz" : model) + " eşleşemedi. " + msg);
             }));
             _bridge.PdfFailed += (name, why) => Dispatcher.BeginInvoke(new Action(() =>
                 NotifyPdfFailed("PDF'e çevrilemedi, orijinal olarak kaydedildi: " + name)));
@@ -553,32 +558,6 @@ namespace Tessa
             if (_bridgeErr != null) SyncStatus.Text = _bridgeErr;
         }
 
-        string _tabletKey;
-
-        /// <summary>Her eşleşmiş cihaz için ad + durum satırı; sadece bir şey değişince yeniden çizer.</summary>
-        void RenderTabletDevices(List<BridgeServer.DeviceInfo> snap)
-        {
-            var key = string.Join("|", snap.Select(d => $"{d.Token}:{d.Name}:{d.Online}:{d.Pending}"));
-            if (key == _tabletKey) return;
-            _tabletKey = key;
-            TabletDevices.Children.Clear();
-            foreach (var d in snap)
-            {
-                var box = new StackPanel { Margin = new Thickness(0, 4, 0, 2) };
-                box.Children.Add(new TextBlock { Text = d.Name, FontSize = 12, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
-                var st = new TextBlock
-                {
-                    Text = (d.Online ? "Bağlı" : "Bekleniyor (kapalı ya da ağda değil)") + (d.Pending > 0 ? $" · {d.Pending} dosya sırada" : ""),
-                    FontSize = 11,
-                    TextWrapping = TextWrapping.Wrap,
-                };
-                st.SetResourceReference(TextBlock.ForegroundProperty, "SubFg");
-                box.Children.Add(st);
-                TabletDevices.Children.Add(box);
-            }
-        }
-
-        /// <summary>Parmak izi kısa gösterilir; tıklayınca 64 karakterlik tamamı panoya kopyalanır.</summary>
         void Fp_Click(object s, MouseButtonEventArgs e)
         {
             try { Clipboard.SetText(_bridge.Fingerprint); Flash("Parmak izi kopyalandı"); }
@@ -592,35 +571,6 @@ namespace Tessa
             if (sv.ScrollableHeight <= 0) return;
             sv.ScrollToVerticalOffset(sv.VerticalOffset - e.Delta / 3.0);
             e.Handled = true;
-        }
-
-        void RefreshBridgeUi()
-        {
-            var snap = _bridge.Snapshot();
-            bool paired = snap.Count > 0;
-            // Ayarlar > Genel > Tablet: cihazlar alt alta, sonra kod / PC adresi / parmak izi
-            RenderTabletDevices(snap);
-            string st = (paired ? "Yeni cihaz kodu: " : "Eşleşme kodu: ") + _bridge.PairCode
-                + "\nPC: " + BridgeServer.LocalIps();
-            if (SyncStatus.Text != st) SyncStatus.Text = st;
-            var fp = string.IsNullOrEmpty(_bridge.FingerprintShort) ? "" : "Güvenlik parmak izi: " + _bridge.FingerprintShort + "  (kopyala)";
-            if (FpText.Text != fp) FpText.Text = fp;
-            FpText.Visibility = fp.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-
-            // Raf sekmesindeki cihaz kartları
-            var key = string.Join("|", snap.Select(d => d.Token + ":" + d.Name));
-            if (key != _cardsKey) { _cardsKey = key; RebuildDeviceCards(snap); }
-            foreach (var c in _cards)
-            {
-                var d = snap.FirstOrDefault(x => x.Token == c.Token);
-                if (d == null) continue;
-                var s2 = d.Online ? "Bağlı" : "Bekleniyor";
-                if (d.Pending > 0) s2 += $" · {d.Pending} sırada";
-                if (d.PdfBusy > 0 || PdfPreparingFor(d.Token)) s2 = "PDF hazırlanıyor";
-                if (c.StatusTb.Text != s2) c.StatusTb.Text = s2;
-                if (c.Auto.IsChecked != d.AutoSend) c.Auto.IsChecked = d.AutoSend;
-                UpdateXferUi(c, d);
-            }
         }
 
         static string FmtSize(double b)
@@ -637,293 +587,6 @@ namespace Tessa
             if (s < 3600) return (s / 60) + " dk " + (s % 60) + " sn";
             return (s / 3600) + " sa " + ((s % 3600) / 60) + " dk";
         }
-
-        void UpdateXferUi(DevCard c, BridgeServer.DeviceInfo d)
-        {
-            bool has = d.XState != 0;
-            c.Tx.Visibility = has ? Visibility.Visible : Visibility.Collapsed;
-            c.Hint.Visibility = has ? Visibility.Collapsed : Visibility.Visible;
-            if (!has) return;
-            double frac = d.XTotal > 0 ? Math.Min(1.0, (double)d.XDone / d.XTotal) : 0;
-            c.TxScale.ScaleX = d.XState == 2 ? 1 : frac;
-            c.TxName.Text = d.XName;
-            c.TxClose.Visibility = d.XState == 1 ? Visibility.Collapsed : Visibility.Visible;
-            string info;
-            if (d.XState == 2) info = d.XUp ? "Alındı" : "Gönderim tamamlandı";
-            else if (d.XState == 3) info = string.IsNullOrEmpty(d.XMsg) ? "Kesildi" : d.XMsg;
-            else
-            {
-                double secs = (DateTime.UtcNow.Ticks - d.XStarted) / (double)TimeSpan.TicksPerSecond;
-                double speed = secs > 0.5 ? d.XDone / secs : 0;
-                info = (d.XUp ? "Alınıyor " : "Gönderiliyor ") + (int)(frac * 100) + "%\n" + FmtSize(d.XDone) + " / " + FmtSize(d.XTotal);
-                if (speed > 1) info += "\n" + (speed / 1048576).ToString("0.0") + " MB/sn · " + FmtTime((d.XTotal - d.XDone) / speed);
-            }
-            if (c.TxInfo.Text != info) c.TxInfo.Text = info;
-        }
-
-        void RebuildDeviceCards(List<BridgeServer.DeviceInfo> list)
-        {
-            DevicePanel.Children.Clear();
-            _cards.Clear();
-            NoDeviceHint.Visibility = list.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            var icons = (FontFamily)FindResource("Icons");
-
-            foreach (var d in list)
-            {
-                var tok = d.Token;
-                var root = new Border
-                {
-                    CornerRadius = new CornerRadius(16),
-                    BorderThickness = new Thickness(1.5),
-                    Padding = new Thickness(10, 8, 10, 8),
-                    Margin = new Thickness(0, 0, 8, 8),
-                    AllowDrop = true,
-                };
-                root.SetResourceReference(Border.BackgroundProperty, "AccentSoft");
-                root.SetResourceReference(Border.BorderBrushProperty, "AccentStrong");
-                void HiOn()
-                {
-                    root.SetResourceReference(Border.BackgroundProperty, "AccentStrong");
-                    root.SetResourceReference(Border.BorderBrushProperty, "Accent");
-                    root.BorderThickness = new Thickness(3);
-                }
-                root.MouseLeftButtonUp += (s, e) =>
-                {
-                    if (_sel.Contains(tok)) _sel.Remove(tok); else _sel.Add(tok);
-                    UpdateSelUi();
-                };
-                // Bırakma hedefi: dışarıdan (Explorer) ve Tessa'nın kendi rafından gelen dosyaları kabul eder
-                root.DragEnter += (s, e) => { if (e.Data.GetDataPresent(DataFormats.FileDrop)) HiOn(); };
-                root.DragOver += (s, e) =>
-                {
-                    bool ok = e.Data.GetDataPresent(DataFormats.FileDrop);
-                    e.Effects = ok ? DragDropEffects.Copy : DragDropEffects.None;
-                    e.Handled = true;
-                    if (ok) HiOn();
-                };
-                root.DragLeave += (s, e) =>
-                {
-                    var p = e.GetPosition(root);
-                    if (p.X >= 0 && p.Y >= 0 && p.X <= root.ActualWidth && p.Y <= root.ActualHeight) return; // kartın içinde başka öğeye geçti
-                    UpdateSelUi();
-                };
-                root.Drop += async (s, e) =>
-                {
-                    e.Handled = true; // rafa eklenmesin
-                    _dragOver = false;
-                    UpdateSelUi();
-                    if (e.Data.GetData(DataFormats.FileDrop) is string[] files)
-                    {
-                        e.Effects = DragDropEffects.Copy;
-                        var arr = files.ToArray();
-                        // Raftan sürüklemede DoDragDrop bitmeden uzun iş başlatma: kaynak uygulama beklemesin
-                        await Dispatcher.Yield(DispatcherPriority.Background);
-                        await SendToTablet(arr, new[] { tok });
-                    }
-                };
-
-                var pd = _settings.Devices.FirstOrDefault(z => z.Token == tok);
-                root.Width = Math.Clamp(pd?.W ?? 150, 100, 420);
-                root.Height = Math.Clamp(pd?.H ?? 170, 90, 420);
-
-                var content = new Grid();
-                content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-                content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-
-                var head = new DockPanel();
-                var edit = new Button { Content = "\uE70F", FontFamily = icons, FontSize = 11, Margin = new Thickness(4, 0, 0, 0), ToolTip = "Adı değiştir" };
-                edit.SetResourceReference(FrameworkElement.StyleProperty, "PillBtn");
-                edit.FontFamily = icons;
-                edit.Click += (s, e) => RenameDevice(tok);
-                DockPanel.SetDock(edit, Dock.Right);
-                head.Children.Add(edit);
-                head.Children.Add(new TextBlock
-                {
-                    Text = d.Name,
-                    FontSize = 13,
-                    FontWeight = FontWeights.SemiBold,
-                    TextTrimming = TextTrimming.CharacterEllipsis,
-                    VerticalAlignment = VerticalAlignment.Center,
-                });
-                content.Children.Add(head);
-
-                var status = new TextBlock { FontSize = 10, Margin = new Thickness(0, 2, 0, 0), Text = d.Online ? "Bağlı" : "Bekleniyor" };
-                status.SetResourceReference(TextBlock.ForegroundProperty, "SubFg");
-                Grid.SetRow(status, 1);
-                content.Children.Add(status);
-
-                // Bırakma alanı: kartın boş kalan tüm yerini doldurur
-                var zone = new Grid { Margin = new Thickness(0, 6, 0, 6) };
-                var rect = new System.Windows.Shapes.Rectangle
-                {
-                    RadiusX = 10,
-                    RadiusY = 10,
-                    StrokeThickness = 1.2,
-                    StrokeDashArray = new DoubleCollection { 3, 3 },
-                    Fill = Brushes.Transparent,
-                };
-                rect.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "AccentStrong");
-                zone.Children.Add(rect);
-                var hint = new TextBlock
-                {
-                    Text = "Dosyayı\nburaya bırak",
-                    FontSize = 10,
-                    TextAlignment = TextAlignment.Center,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    IsHitTestVisible = false,
-                };
-                hint.SetResourceReference(TextBlock.ForegroundProperty, "SubFg");
-                zone.Children.Add(hint);
-
-                // Büyük dosya aktarımı: ilerleme çubuğu (100 MB altında hiç görünmez)
-                var tx = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 4, 8, 4), Visibility = Visibility.Collapsed };
-                var txTitle = new DockPanel();
-                var txClose = new Button { Content = "\uE711", FontFamily = icons, FontSize = 9, Width = 20, Height = 20, ToolTip = "Kapat", Visibility = Visibility.Collapsed, Margin = new Thickness(4, 0, 0, 0) };
-                txClose.SetResourceReference(FrameworkElement.StyleProperty, "IconBtn");
-                txClose.Margin = new Thickness(4, 0, 0, 0);
-                txClose.Click += (s, e) => { _bridge.ClearXfer(tok); RefreshBridgeUi(); };
-                DockPanel.SetDock(txClose, Dock.Right);
-                var txName = new TextBlock { FontSize = 10, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
-                txTitle.Children.Add(txClose);
-                txTitle.Children.Add(txName);
-                tx.Children.Add(txTitle);
-                var txBar = new Grid { Height = 6, Margin = new Thickness(0, 5, 0, 4) };
-                var txTrack = new Border { CornerRadius = new CornerRadius(3) };
-                txTrack.SetResourceReference(Border.BackgroundProperty, "BtnHover");
-                var txScale = new ScaleTransform(0, 1);
-                var txFill = new Border { CornerRadius = new CornerRadius(3), RenderTransformOrigin = new Point(0, 0.5), RenderTransform = txScale };
-                txFill.SetResourceReference(Border.BackgroundProperty, "Accent");
-                txBar.Children.Add(txTrack);
-                txBar.Children.Add(txFill);
-                tx.Children.Add(txBar);
-                var txInfo = new TextBlock { FontSize = 10, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Left };
-                txInfo.SetResourceReference(TextBlock.ForegroundProperty, "SubFg");
-                tx.Children.Add(txInfo);
-                zone.Children.Add(tx);
-                Grid.SetRow(zone, 2);
-                content.Children.Add(zone);
-
-                var auto = new CheckBox
-                {
-                    Content = "Otomatik SS",
-                    IsChecked = d.AutoSend,
-                    ToolTip = "Açıkken Win+Shift+S ile aldığın ekran görüntüsü bu cihaza kendiliğinden gider",
-                };
-                auto.SetResourceReference(FrameworkElement.StyleProperty, "Toggle");
-                auto.Click += (s, e) =>
-                {
-                    _bridge.SetAuto(tok, auto.IsChecked == true);
-                    Flash(auto.IsChecked == true ? "Otomatik SS açık: " + d.Name : "Otomatik SS kapalı: " + d.Name, 3);
-                };
-                Grid.SetRow(auto, 3);
-                content.Children.Add(auto);
-
-                // Sağ alt köşeden sürükleyerek boyut ayarı (genişlik ve yükseklik ayrı ayrı)
-                var thumb = new System.Windows.Controls.Primitives.Thumb
-                {
-                    Width = 18,
-                    Height = 18,
-                    HorizontalAlignment = HorizontalAlignment.Right,
-                    VerticalAlignment = VerticalAlignment.Bottom,
-                    Margin = new Thickness(0, 0, -6, -4),
-                    Cursor = Cursors.SizeNWSE,
-                    Background = Brushes.Transparent,
-                    ToolTip = "Sürükleyerek kutunun boyutunu ayarla",
-                    Template = ThumbTemplate(),
-                };
-                thumb.PreviewMouseLeftButtonUp += (s, e) => e.Handled = true; // boyutlandırma seçimi değiştirmesin
-                var grip = new System.Windows.Shapes.Path
-                {
-                    Data = Geometry.Parse("M 14,5 L 5,14 M 14,10 L 10,14"),
-                    StrokeThickness = 1.6,
-                    StrokeStartLineCap = PenLineCap.Round,
-                    StrokeEndLineCap = PenLineCap.Round,
-                    IsHitTestVisible = false,
-                    Width = 18,
-                    Height = 18,
-                    HorizontalAlignment = HorizontalAlignment.Right,
-                    VerticalAlignment = VerticalAlignment.Bottom,
-                    Margin = new Thickness(0, 0, -6, -4),
-                    Opacity = 0.7,
-                };
-                grip.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "SubFg");
-                thumb.DragDelta += (s, e) =>
-                {
-                    root.Width = Math.Clamp(root.Width + e.HorizontalChange, 100, 420);
-                    root.Height = Math.Clamp(root.Height + e.VerticalChange, 90, 420);
-                };
-                thumb.DragCompleted += (s, e) =>
-                {
-                    var p = _settings.Devices.FirstOrDefault(z => z.Token == tok);
-                    if (p != null) { p.W = root.Width; p.H = root.Height; _settings.Save(); }
-                };
-                var sp = new Grid();
-                sp.Children.Add(content);
-                sp.Children.Add(grip);
-                sp.Children.Add(thumb);
-
-                root.Child = sp;
-                DevicePanel.Children.Add(root);
-                _cards.Add(new DevCard { Token = tok, StatusTb = status, Auto = auto, Root = root, Hint = hint, Tx = tx, TxName = txName, TxInfo = txInfo, TxFill = txFill, TxScale = txScale, TxClose = txClose });
-            }
-            _sel.RemoveWhere(t => !list.Any(d => d.Token == t));
-            UpdateSelUi();
-        }
-
-        static ControlTemplate ThumbTemplate()
-        {
-            var f = new FrameworkElementFactory(typeof(Border));
-            f.SetValue(Border.BackgroundProperty, Brushes.Transparent);
-            return new ControlTemplate(typeof(System.Windows.Controls.Primitives.Thumb)) { VisualTree = f };
-        }
-
-        /// <summary>Seçili cihaz kartlarını vurgular; Ctrl+V seçili cihazlara gider.</summary>
-        void UpdateSelUi()
-        {
-            foreach (var cd in _cards)
-            {
-                bool on = _sel.Contains(cd.Token);
-                cd.Root.BorderThickness = new Thickness(on ? 3 : 1.5);
-                cd.Root.SetResourceReference(Border.BorderBrushProperty, on ? "Accent" : "AccentStrong");
-                cd.Root.SetResourceReference(Border.BackgroundProperty, "AccentSoft");
-                cd.Hint.Text = on ? "Seçili\nCtrl+V buraya gider" : "Dosyayı\nburaya bırak";
-            }
-            RefreshDevScroll();
-        }
-
-        // ---------- Cihaz alanı: yukarı / aşağı kaydırma düğmeleri ----------
-        void RefreshDevScroll()
-        {
-            bool over = DevScroll.ScrollableHeight > 1;
-            var v = over ? Visibility.Visible : Visibility.Collapsed;
-            DevUp.Visibility = v;
-            DevDown.Visibility = v;
-            DevUp.IsEnabled = DevScroll.VerticalOffset > 1;
-            DevDown.IsEnabled = DevScroll.VerticalOffset < DevScroll.ScrollableHeight - 1;
-        }
-
-        void DevScroll_Changed(object s, ScrollChangedEventArgs e) => RefreshDevScroll();
-
-        void DevStep(int dir)
-        {
-            var tops = new List<double>();
-            foreach (var cd in _cards)
-            {
-                try { tops.Add(cd.Root.TransformToAncestor(DevicePanel).Transform(new Point(0, 0)).Y); } catch { }
-            }
-            tops = tops.Distinct().OrderBy(t => t).ToList();
-            double cur = DevScroll.VerticalOffset;
-            double target = cur;
-            if (dir > 0) { var n = tops.Where(t => t > cur + 2).ToList(); target = n.Count > 0 ? n.First() : DevScroll.ScrollableHeight; }
-            else { var p = tops.Where(t => t < cur - 2).ToList(); target = p.Count > 0 ? p.Last() : 0; }
-            DevScroll.ScrollToVerticalOffset(target);
-        }
-
-        void DevUp_Click(object s, RoutedEventArgs e) => DevStep(-1);
-        void DevDown_Click(object s, RoutedEventArgs e) => DevStep(1);
 
 
         void RenameDevice(string token)
@@ -959,12 +622,11 @@ namespace Tessa
             return w.ShowDialog() == true ? result : null;
         }
 
-        void OnReceivedFromTablet(string f)
+        void OnReceived(string f, string token)
         {
             AddToShelf(f);
-            TabletStatus.Text = "Tabletten geldi: " + Path.GetFileName(f);
+            CardReceived(token); // o cihazın kartında birkaç saniye "1 dosya geldi"
             if (_fsHidden) { _missedFiles++; return; } // tam ekranda sessiz: dosya kaydedildi, çıkınca özet
-            Flash("Tabletten geldi", 5);
             SystemSounds.Asterisk.Play();
             TabShelf.IsChecked = true;
             _notifyUntil = DateTime.Now.AddSeconds(4);
@@ -974,19 +636,19 @@ namespace Tessa
 
         static readonly string[] ImageExt = { ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".heic" };
 
-        /// <summary>Dosyaları köprü kuyruğuna koyar; tablet bağlıysa anında iner, değilse bağlanınca.</summary>
-        async Task SendToTablet(IEnumerable<string> files, IEnumerable<string> tokens = null)
+        /// <summary>Dosyaları köprü kuyruğuna koyar; cihaz bağlıysa anında iner, değilse bağlanınca. tokens null = bütün cihazlar.</summary>
+        async Task SendToDevices(IEnumerable<string> files, IEnumerable<string> tokens = null)
         {
             var input = files.ToList();
-            if (!_bridge.IsPaired) { TabletStatus.Text = "Önce bir cihaz eşleştir (Ayarlar)"; return; }
+            if (!_bridge.IsPaired) { Note("Önce bir cihaz eşleştir (Ayarlar)"); return; }
             var tk = tokens?.ToList();
 
             // Klasörler: içindeki dosyalar (alt klasörler dahil) ya da kullanıcı isterse tek zip
             var temps = new List<string>();
             List<string> list;
             try { list = await ResolveSendList(input, temps); }
-            catch (Exception ex) { TabletStatus.Text = "Hata: " + ex.Message; DeleteTemps(temps); return; }
-            if (list.Count == 0) { TabletStatus.Text = "Gönderilecek dosya yok"; DeleteTemps(temps); return; }
+            catch (Exception ex) { Note("Hata: " + ex.Message); DeleteTemps(temps); return; }
+            if (list.Count == 0) { Note("Gönderilecek dosya yok"); DeleteTemps(temps); return; }
 
             // Office dosyası varsa bir kez sor; diğer dosyalar (PDF, video, resim...) sormadan gider
             int office = list.Count(OfficePdf.IsOffice);
@@ -1002,13 +664,12 @@ namespace Tessa
                 {
                     if (asPdf && OfficePdf.IsOffice(f))
                     {
-                        TabletStatus.Text = "PDF hazırlanıyor: " + Path.GetFileName(f);
-                        if (await SendAsPdf(f, tk)) { ok++; continue; }
+                        if (await SendAsPdf(f, tk)) { ok++; continue; } // kartta "PDF hazırlanıyor" görünür
                         failed.Add(Path.GetFileName(f)); // çevrilemedi: aşağıda orijinali gider
                     }
-                    TabletStatus.Text = "Hazırlanıyor: " + Path.GetFileName(f);
+                    if (list.Count > 1) CardNote(tk, $"Hazırlanıyor {ok + 1}/{list.Count}", 30);
                     try { await Task.Run(() => _bridge.Enqueue(f, tk)); ok++; }
-                    catch (Exception ex) { TabletStatus.Text = "Hata: " + ex.Message; }
+                    catch (Exception ex) { Note("Hata: " + ex.Message); }
                 }
             }
             finally
@@ -1017,7 +678,7 @@ namespace Tessa
                 UpdateBusy();
                 DeleteTemps(temps); // zip kuyruğa kopyalandı, geçici dosya gerekmez
             }
-            TabletStatus.Text = $"{ok} dosya gönderiliyor";
+            CardNote(tk, $"{ok} dosya gönderiliyor");
             if (failed.Count > 0)
                 NotifyPdfFailed("PDF'e çevrilemedi, orijinal olarak gönderildi: " + string.Join(", ", failed));
         }
@@ -1097,7 +758,7 @@ namespace Tessa
         /// <summary>PDF hatası: Windows bildirimi + adada kısa mesaj. Dosya her durumda orijinal haliyle gider/kalır.</summary>
         void NotifyPdfFailed(string msg)
         {
-            TabletStatus.Text = msg;
+            Note(msg);
             Flash("PDF hata", 5);
             Tray.Current?.Notify(msg);
         }
@@ -1113,7 +774,7 @@ namespace Tessa
                 .ContinueWith(_ => Dispatcher.BeginInvoke(new Action(() => { _preparing--; UpdateBusy(); })));
             _lastSentHash = Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(png));
             _lastSentAt = DateTime.Now;
-            TabletStatus.Text = "Görsel gönderiliyor";
+            CardNote(tk, "Görsel gönderiliyor");
         }
 
         /// <summary>Kısayol hedefi: "Otomatik SS" açık cihazlar; hiçbiri açık değilse hepsi (null).</summary>
@@ -1127,8 +788,8 @@ namespace Tessa
             return on.Length > 0 ? on : null;
         }
 
-        /// <summary>Panodaki dosya(lar) ya da görüntüyü tablete yollar. Ctrl+V (panel odaktayken) ve Ctrl+Alt+V (her yerde).</summary>
-        void PasteToTablet(IEnumerable<string> tokens = null)
+        /// <summary>Panodaki dosya(lar) ya da görüntüyü cihazlara yollar. Ctrl+V (panel odaktayken) ve Ctrl+Alt+V (her yerde).</summary>
+        void PasteToDevices(IEnumerable<string> tokens = null)
         {
             var tk = tokens ?? HotkeyTargets();
             try
@@ -1136,7 +797,7 @@ namespace Tessa
                 if (Clipboard.ContainsFileDropList())
                 {
                     var l = Clipboard.GetFileDropList().Cast<string>().ToList();
-                    _ = SendToTablet(l, tk);
+                    _ = SendToDevices(l, tk);
                     return;
                 }
             }
@@ -1152,7 +813,7 @@ namespace Tessa
             bool ctrl = Keyboard.Modifiers == ModifierKeys.Control;
             bool shelf = TabShelf.IsChecked == true;
 
-            if (e.Key == Key.V && ctrl) { e.Handled = true; PasteToTablet(); }
+            if (e.Key == Key.V && ctrl) { e.Handled = true; PasteToDevices(); }
             else if (shelf) ShelfKey(e, ctrl);
         }
 
@@ -1290,10 +951,10 @@ namespace Tessa
             if (!ok) return;
             _bridge.Unpair();
             RefreshBridgeUi();
-            TabletStatus.Text = "Eşleşme sıfırlandı. Ayarlar'daki kodu tablete gir";
+            Note("Eşleşme sıfırlandı. Ayarlar'daki kodu Tessa uygulamasına gir");
         }
 
-        // ---------- Ekran görüntüsü -> tablet ----------
+        // ---------- Ekran görüntüsü -> cihaz ----------
         [DllImport("user32.dll")] static extern uint GetClipboardSequenceNumber();
         [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint vk);
         const int HotkeyId = 9001, HotkeyPasteId = 9002;
@@ -1303,7 +964,7 @@ namespace Tessa
         {
             var h = new WindowInteropHelper(this).Handle;
             RegisterHotKey(h, HotkeyId, 0x0001 | 0x0002 | 0x4000, 0x53); // Ctrl+Alt+S (tekrar etmesin)
-            RegisterHotKey(h, HotkeyPasteId, 0x0001 | 0x0002 | 0x4000, 0x56); // Ctrl+Alt+V: panoyu tablete gönder
+            RegisterHotKey(h, HotkeyPasteId, 0x0001 | 0x0002 | 0x4000, 0x56); // Ctrl+Alt+V: panoyu cihaza gönder
             ApplyAutoClip();
             HwndSource.FromHwnd(h)?.AddHook(WndProc);
         }
@@ -1311,14 +972,14 @@ namespace Tessa
         IntPtr WndProc(IntPtr hwnd, int msg, IntPtr w, IntPtr l, ref bool handled)
         {
             if (msg == 0x0312 && (w.ToInt32() == HotkeyId || w.ToInt32() == HotkeyPasteId)) ShowIfHidden();
-            if (msg == 0x0312 && w.ToInt32() == HotkeyId) { _ = ScreenshotToTablet(); handled = true; }
-            else if (msg == 0x0312 && w.ToInt32() == HotkeyPasteId) { PasteToTablet(); handled = true; }
+            if (msg == 0x0312 && w.ToInt32() == HotkeyId) { _ = ScreenshotToDevices(); handled = true; }
+            else if (msg == 0x0312 && w.ToInt32() == HotkeyPasteId) { PasteToDevices(); handled = true; }
             else if (msg == 0x031D) { _clipDebounce.Stop(); _clipDebounce.Start(); } // WM_CLIPBOARDUPDATE
             return IntPtr.Zero;
         }
 
 
-        async Task ScreenshotToTablet()
+        async Task ScreenshotToDevices()
         {
             if (_waitingShot) return;
             _waitingShot = true;
@@ -1863,12 +1524,6 @@ namespace Tessa
             _settings.ShelfView = _settings.ShelfView == "Big" ? "Small" : _settings.ShelfView == "Small" ? "List" : "Big";
             _settings.Save();
             ApplyShelfView();
-        }
-
-        void Split_Done(object s, System.Windows.Controls.Primitives.DragCompletedEventArgs e)
-        {
-            _settings.DevColWidth = DevCol.ActualWidth;
-            _settings.Save();
         }
 
         // Dizüstü iç ekranı için parlaklık (WMI). Harici monitörlerde desteklenmeyebilir.

@@ -145,7 +145,7 @@ namespace Tessa
             int tcp = BridgeServer.HttpPort, udp = BridgeServer.UdpPort;
             var sb = new StringBuilder();
             sb.AppendLine($"Get-NetFirewallRule -Group {Ps(g)} -ErrorAction SilentlyContinue | Remove-NetFirewallRule");
-            sb.AppendLine($"New-NetFirewallRule -DisplayName {Ps(g + " (TCP " + tcp + ")")} -Group {Ps(g)} -Description {Ps("Tessa: telefon/tablet bağlantısı")} " +
+            sb.AppendLine($"New-NetFirewallRule -DisplayName {Ps(g + " (TCP " + tcp + ")")} -Group {Ps(g)} -Description {Ps("Tessa: cihaz bağlantısı")} " +
                           $"-Direction Inbound -Action Allow -Protocol TCP -LocalPort {tcp} -Profile Private,Domain | Out-Null");
             sb.AppendLine($"New-NetFirewallRule -DisplayName {Ps(g + " (UDP " + udp + ")")} -Group {Ps(g)} -Description {Ps("Tessa: cihaz bulma")} " +
                           $"-Direction Inbound -Action Allow -Protocol UDP -LocalPort {udp} -Profile Private,Domain | Out-Null");

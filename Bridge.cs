@@ -11,7 +11,7 @@ using System.Text.Json;
 
 namespace Tessa
 {
-    /// <summary>Tablete gönderilmeyi bekleyen dosya.</summary>
+    /// <summary>Cihaza gönderilmeyi bekleyen dosya.</summary>
     public class Offer
     {
         public string Id;
@@ -39,10 +39,10 @@ namespace Tessa
     }
 
     /// <summary>
-    /// Tabletle doğrudan konuşan küçük sunucu (ek paket yok). Bağlantılar TLS ile şifrelidir (kendinden imzalı sertifika, telefon parmak izini sabitler).
-    ///  - UDP 53331: tablet "TESSA?" diye bağırır, PC yanıt verir (otomatik bulma)
+    /// Cihazlarla doğrudan konuşan küçük sunucu (ek paket yok). Bağlantılar TLS ile şifrelidir (kendinden imzalı sertifika, telefon parmak izini sabitler).
+    ///  - UDP 53331: cihaz "TESSA?" diye bağırır, PC yanıt verir (otomatik bulma)
     ///  - TCP 53330: HTTP. /pair, /poll (uzun bekleme), /file/{id}, /ack/{id}, /upload
-    /// Tablet PC'ye bağlanır ve bağlantıyı açık tutar; PC bir dosya gönderince poll hemen döner.
+    /// Cihaz PC'ye bağlanır ve bağlantıyı açık tutar; PC bir dosya gönderince poll hemen döner.
     /// </summary>
     public class BridgeServer
     {
@@ -68,7 +68,7 @@ namespace Tessa
 
         X509Certificate2 _cert;
 
-        /// <summary>Sertifikanın SHA-256 parmak izi (büyük harf hex). Telefon bunu sabitler (pinning).</summary>
+        /// <summary>Sertifikanın SHA-256 parmak izi (büyük harf hex). Cihaz bunu sabitler (pinning).</summary>
         public string Fingerprint { get; private set; } = "";
 
         /// <summary>Ekranda göstermek için kısa biçim: "AB12 CD34 EF56 7890".</summary>
@@ -96,8 +96,10 @@ namespace Tessa
         public event Action<string> InboxFallback;  // (erişilemeyen klasör) herhangi bir thread'den
         public string OutboxDir => System.IO.Path.Combine(Settings.Dir, "outbox");
 
-        public event Action<string> Received;   // tabletten dosya geldi (herhangi bir thread)
+        public const int MaxDevices = 4;
+        public event Action<string, string> Received;   // (dosya yolu, cihaz token'ı) cihazdan dosya geldi (herhangi bir thread)
         public event Action Paired;             // eşleşme tamamlandı (herhangi bir thread)
+        public event Action<string> PairRejected; // (cihaz modeli) en fazla 4 cihaz: yeni cihaz reddedildi
         public event Action<string, string> PdfFailed; // (dosya adı, hata) gelen Office dosyası PDF'e çevrilemedi, orijinal kaydedildi
 
         public BridgeServer(Settings s)
@@ -116,7 +118,7 @@ namespace Tessa
 
         public class DeviceInfo
         {
-            public string Token, Name;
+            public string Token, Name, Model;
             public bool Online, AutoSend;
             public int Pending;
             public int PdfBusy;
@@ -140,6 +142,7 @@ namespace Tessa
                     {
                         Token = pd.Token,
                         Name = pd.Name,
+                        Model = pd.Model ?? "",
                         AutoSend = pd.AutoSend,
                         Online = d != null && Fresh(d),
                         Pending = d?.Queue.Count ?? 0,
@@ -185,6 +188,34 @@ namespace Tessa
                 var pd = _s.Devices.FirstOrDefault(x => x.Token == token);
                 if (pd != null) pd.Name = name;
                 if (_devs.TryGetValue(token, out var d)) d.Name = name;
+            }
+            _s.Save();
+        }
+
+        /// <summary>"Cihaz 1", "Cihaz 2"...: kullanılmayan en küçük numara (_lock içinde çağrılır).</summary>
+        string NextDefaultName()
+        {
+            for (int i = 1; ; i++)
+            {
+                var n = "Cihaz " + i;
+                if (!_s.Devices.Any(x => string.Equals(x.Name, n, StringComparison.OrdinalIgnoreCase))) return n;
+            }
+        }
+
+        /// <summary>Tek bir cihazın eşleşmesini siler (kuyruğundaki dosyalar da gider).</summary>
+        public void Remove(string token)
+        {
+            lock (_lock)
+            {
+                _s.Devices.RemoveAll(x => x.Token == token);
+                if (_devs.TryGetValue(token, out var d))
+                {
+                    foreach (var o in d.Queue)
+                        if (Interlocked.Decrement(ref o.S.Refs) <= 0) { try { Directory.Delete(o.S.Dir, true); } catch { } }
+                    d.Queue.Clear();
+                    foreach (var w in d.Waiters) w.TrySetResult(true);
+                    _devs.Remove(token);
+                }
             }
             _s.Save();
         }
@@ -257,11 +288,11 @@ namespace Tessa
                 _udp = new UdpClient(UdpPort) { EnableBroadcast = true };
                 _ = Task.Run(UdpLoop);
             }
-            catch { /* keşif çalışmazsa tablet IP'yi elle girebilir */ }
+            catch { /* keşif çalışmazsa cihaz IP'yi elle girebilir */ }
             return null;
         }
 
-        // ---------- Kuyruk (PC -> tablet) ----------
+        // ---------- Kuyruk (PC -> cihaz) ----------
         static readonly Dictionary<string, string> Mimes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             [".png"] = "image/png", [".jpg"] = "image/jpeg", [".jpeg"] = "image/jpeg", [".gif"] = "image/gif",
@@ -426,19 +457,35 @@ namespace Tessa
                         if (PairCode.Length > 0 && string.Equals(Q(query, "proof"), ExpectedProof(), StringComparison.OrdinalIgnoreCase))
                         {
                             var token = Guid.NewGuid().ToString("N");
-                            var nm = Q(query, "name");
-                            if (string.IsNullOrWhiteSpace(nm)) nm = "Cihaz";
+                            // Cihazın gönderdiği ad = model kodu (ör. SM-A546E). Sadece aynı cihazı tanımak ve kartta küçük yazı için.
+                            var model = (Q(query, "name") ?? "").Trim();
+                            bool rejected = false;
                             lock (_lock)
                             {
-                                bool keepAuto = false;
-                                foreach (var old in _s.Devices.Where(x => x.Name == nm).ToList())
+                                // Aynı cihaz yeniden eşleşiyor: eski kaydın yerine geçer, adı/ayarları korunur.
+                                // Eski kayıtlarda Model yok: o zamanlar ad = model olarak yazılıyordu.
+                                var old = model.Length == 0 ? null : _s.Devices.FirstOrDefault(x =>
+                                    string.Equals(string.IsNullOrEmpty(x.Model) ? x.Name : x.Model, model, StringComparison.OrdinalIgnoreCase));
+                                if (old == null && _s.Devices.Count >= MaxDevices) rejected = true;
+                                else
                                 {
-                                    keepAuto = old.AutoSend;
-                                    _s.Devices.Remove(old);
-                                    _devs.Remove(old.Token);
+                                    var nd = new PairedDevice { Token = token, Model = model, Name = old?.Name ?? NextDefaultName() };
+                                    if (old != null)
+                                    {
+                                        nd.AutoSend = old.AutoSend; nd.W = old.W; nd.H = old.H;
+                                        int at = _s.Devices.IndexOf(old);
+                                        _s.Devices[at] = nd; // kartın yeri değişmesin
+                                        _devs.Remove(old.Token);
+                                    }
+                                    else _s.Devices.Add(nd);
+                                    _devs[token] = new Dev { Token = token, Name = nd.Name };
                                 }
-                                _s.Devices.Add(new PairedDevice { Token = token, Name = nm, AutoSend = keepAuto });
-                                _devs[token] = new Dev { Token = token, Name = nm };
+                            }
+                            if (rejected)
+                            {
+                                await Reply(ns, 409, "Conflict", "En fazla " + MaxDevices + " cihaz; önce birini kaldır");
+                                PairRejected?.Invoke(model);
+                                return;
                             }
                             _s.Save();
                             NewCode();
@@ -454,7 +501,7 @@ namespace Tessa
                         return;
                     }
 
-                    // buradan sonrası eşleşmiş tablet ister
+                    // buradan sonrası eşleşmiş cihaz ister
                     headers.TryGetValue("X-Token", out var tok);
                     Dev dev = null;
                     if (!string.IsNullOrEmpty(tok)) lock (_lock) _devs.TryGetValue(tok, out dev);
@@ -557,7 +604,7 @@ namespace Tessa
                         Directory.CreateDirectory(InboxDir);
                         var dest = UniquePath(InboxDir, name);
                         var tmp = dest + ".part";
-                        // pdf=1: telefon "PDF olarak gönder" seçti. Parametre yoksa (eski sürümler) davranış aynı kalır.
+                        // pdf=1: cihaz "PDF olarak gönder" seçti. Parametre yoksa (eski sürümler) davranış aynı kalır.
                         bool wantPdf = Q(query, "pdf") == "1" && OfficePdf.IsOffice(name);
                         string work = null;
                         Xfer ux = null;
@@ -603,11 +650,11 @@ namespace Tessa
                         await Reply(ns, 200, "OK", "tamam");
                         if (wantPdf)
                         {
-                            // Telefon beklemesin: dönüşüm bağlantıdan bağımsız sürer
+                            // Cihaz beklemesin: dönüşüm bağlantıdan bağımsız sürer
                             var src = dest; var w = work; var d0 = dev;
-                            _ = Task.Run(async () => Received?.Invoke(await FinishIncomingPdf(d0, src, w, name)));
+                            _ = Task.Run(async () => Received?.Invoke(await FinishIncomingPdf(d0, src, w, name), d0.Token));
                         }
-                        else Received?.Invoke(dest);
+                        else Received?.Invoke(dest, dev.Token);
                         return;
                     }
 
@@ -618,7 +665,7 @@ namespace Tessa
         }
 
         /// <summary>
-        /// Telefondan "PDF olarak" gelen Office dosyasını çevirir; gelen klasöre sadece PDF konur.
+        /// Cihazdan "PDF olarak" gelen Office dosyasını çevirir; gelen klasöre sadece PDF konur.
         /// Hata olursa orijinal gelen klasöre taşınır ve PdfFailed tetiklenir. Dosya hiçbir durumda kaybolmaz.
         /// </summary>
         async Task<string> FinishIncomingPdf(Dev dev, string src, string work, string name)

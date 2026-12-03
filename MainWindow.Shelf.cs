@@ -90,7 +90,7 @@ namespace Tessa
             if (items.Count == 0) return;
             if (items.Count == 1 && items[0].IsDir && Directory.Exists(items[0].Path)) { ShelfEnter(items[0].Path); return; }
             foreach (var it in items.Take(OpenMax)) OpenPath(it.Path);
-            if (items.Count > OpenMax) TabletStatus.Text = $"İlk {OpenMax} öğe açıldı";
+            if (items.Count > OpenMax) Note($"İlk {OpenMax} öğe açıldı");
         }
 
         // ---------- Klasörün içi ----------
@@ -108,7 +108,7 @@ namespace Tessa
             UpdateShelfHint();
             List<ShelfItem> items;
             try { items = await Task.Run(() => ListFolder(dir)); }
-            catch (Exception ex) { items = new List<ShelfItem>(); TabletStatus.Text = "Klasör açılamadı: " + ex.Message; }
+            catch (Exception ex) { items = new List<ShelfItem>(); Note("Klasör açılamadı: " + ex.Message); }
             if (my != _folderLoad) return; // bu arada başka yere gidildi
             _folderLoading = false;
             foreach (var it in items) _folderItems.Add(it);
@@ -156,7 +156,7 @@ namespace Tessa
             if (e.Key == Key.Delete && none)
             {
                 e.Handled = true;
-                if (InFolder) TabletStatus.Text = "Klasörün içindekiler rafta değil, kaldırılamaz";
+                if (InFolder) Note("Klasörün içindekiler rafta değil, kaldırılamaz");
                 else RemoveSelected();
             }
             else if (e.Key == Key.Z && ctrl) { e.Handled = true; ShelfGoRoot(); UndoRemove(); }
@@ -184,9 +184,9 @@ namespace Tessa
             try
             {
                 Clipboard.SetDataObject(MakeFileData(paths), true);
-                TabletStatus.Text = paths.Length == 1 ? "Panoya kopyalandı: " + NameOf(paths[0]) : $"{paths.Length} öğe panoya kopyalandı";
+                Note(paths.Length == 1 ? "Panoya kopyalandı: " + NameOf(paths[0]) : $"{paths.Length} öğe panoya kopyalandı");
             }
-            catch (Exception ex) { TabletStatus.Text = "Panoya kopyalanamadı: " + ex.Message; }
+            catch (Exception ex) { Note("Panoya kopyalanamadı: " + ex.Message); }
         }
 
         // ---------- Sağ tık menüsü ----------
@@ -226,7 +226,7 @@ namespace Tessa
             var tag = (sender as MenuItem)?.Tag as string;
             var paths = SelectedPaths;
             if (tag == null || paths.Length == 0) return;
-            await SendToTablet(paths, tag == "*" ? null : new[] { tag });
+            await SendToDevices(paths, tag == "*" ? null : new[] { tag });
         }
 
         void Shelf_Open(object s, RoutedEventArgs e) => OpenItems(SelectedItems);
@@ -245,7 +245,7 @@ namespace Tessa
             int before = _shelf.Count;
             foreach (var p in paths) AddToShelf(p, save: false);
             SaveShelf();
-            TabletStatus.Text = $"{_shelf.Count - before} öğe rafa eklendi";
+            Note($"{_shelf.Count - before} öğe rafa eklendi");
         }
 
         /// <summary>Seçili öğeleri raftan kaldırır (dosyalar diskten silinmez). Ctrl+Z ile geri alınır.</summary>
@@ -258,12 +258,12 @@ namespace Tessa
             foreach (var x in sel) _shelf.Remove(x);
             _undo.Push(rec);
             SaveShelf();
-            TabletStatus.Text = $"{sel.Count} öğe raftan kaldırıldı (Ctrl+Z: geri al)";
+            Note($"{sel.Count} öğe raftan kaldırıldı (Ctrl+Z: geri al)");
         }
 
         void UndoRemove()
         {
-            if (_undo.Count == 0) { TabletStatus.Text = "Geri alınacak bir şey yok"; return; }
+            if (_undo.Count == 0) { Note("Geri alınacak bir şey yok"); return; }
             var rec = _undo.Pop();
             ShelfList.SelectedItems.Clear();
             int n = 0;
@@ -277,7 +277,7 @@ namespace Tessa
                 n++;
             }
             SaveShelf();
-            TabletStatus.Text = $"{n} öğe geri geldi";
+            Note($"{n} öğe geri geldi");
         }
 
         void Shelf_Remove(object s, RoutedEventArgs e) => RemoveSelected();
@@ -368,7 +368,7 @@ namespace Tessa
             // Ada sürükleme bitene kadar kapanmaz (_draggingOut, TryCollapse ve Guard'da)
             _draggingOut = true;
             try { DragDrop.DoDragDrop(ShelfList, MakeFileData(paths), DragDropEffects.Copy); }
-            catch (Exception ex) { TabletStatus.Text = "Sürükleme hatası: " + ex.Message; }
+            catch (Exception ex) { Note("Sürükleme hatası: " + ex.Message); }
             finally
             {
                 _draggingOut = false;
@@ -468,7 +468,7 @@ namespace Tessa
             var dirs = input.Where(Directory.Exists).ToList();
             if (dirs.Count == 0) return files;
 
-            TabletStatus.Text = "Klasör taranıyor...";
+            Note("Klasör taranıyor...");
             var inner = await Task.Run(() => dirs.Select(d => (Dir: d, Files: FilesUnder(d))).ToList());
             int total = inner.Sum(x => x.Files.Count);
             bool zip = total > ZipAskOver &&
@@ -483,7 +483,7 @@ namespace Tessa
                 if (list.Count == 0) continue;
                 var name = NameOf(dir);
                 foreach (var c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
-                TabletStatus.Text = "Zip hazırlanıyor: " + name;
+                Note("Zip hazırlanıyor: " + name);
                 var work = Path.Combine(Path.GetTempPath(), "Tessa-zip-" + Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(work);
                 temps.Add(work);

@@ -14,6 +14,9 @@ namespace Tessa
     {
         public string Token { get; set; } = "";
         public string Name { get; set; } = "";
+        /// <summary>Cihazın kendi model kodu (eşleşirken gönderir). Aynı cihaz yeniden eşleşince tanımak için;
+        /// eski kayıtlarda boş (o zamanlar Name = model idi).</summary>
+        public string Model { get; set; } = "";
         /// <summary>Panoya düşen ekran görüntüsü bu cihaza otomatik gitsin mi?</summary>
         public bool AutoSend { get; set; } = false;
         /// <summary>Raf sekmesindeki cihaz kartının boyutu (kullanıcı köşeden sürükleyerek ayarlar).</summary>
@@ -28,7 +31,7 @@ namespace Tessa
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Tessa");
         static string FilePath => Path.Combine(Dir, "settings.json");
 
-        /// <summary>Tabletten gelen dosyaların klasör kökü (Tabletten alt klasörü).</summary>
+        /// <summary>Eski sürümlerden kalan klasör kökü ayarı.</summary>
         public string SyncRoot { get; set; } =
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Tessa");
         /// <summary>Yeni kurulumlarda gelen dosyaların varsayılan klasörü: Belgeler\Tessa
@@ -39,16 +42,18 @@ namespace Tessa
         /// varsa eski kullanıcı bunu kullanıyordur: korunur.</summary>
         static string LegacyInbox =>
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "OneDrive", "Masaüstü", "3-1", "tessa");
-        /// <summary>Tabletten/telefondan gelen dosyaların kaydedildiği klasör.</summary>
+        /// <summary>Cihazlardan gelen dosyaların kaydedildiği klasör.</summary>
         public string InboxPath { get; set; } = DefaultInbox;
         public string Theme { get; set; } = "Lavanta";
         /// <summary>Raf görünümü: Big, Small, List.</summary>
         public string ShelfView { get; set; } = "Big";
-        /// <summary>Raf sekmesinde cihazlar sütununun genişliği.</summary>
+        /// <summary>Cihaz kartlarının düzeni: Side (yan yana) ya da Stack (alt alta; 3-4 cihazda 2x2).</summary>
+        public string CardLayout { get; set; } = "Side";
+        /// <summary>Eski sürümlerde raf/cihaz ayracının konumu; artık kullanılmıyor (ayar dosyası uyumu için duruyor).</summary>
         public double DevColWidth { get; set; } = 332;
-        /// <summary>Eşleşmiş cihazlar (tablet, telefon...). Her birinin kendi gizli anahtarı var.</summary>
+        /// <summary>Eşleşmiş cihazlar (en fazla 4). Her birinin kendi gizli anahtarı var.</summary>
         public List<PairedDevice> Devices { get; set; } = new List<PairedDevice>();
-        /// <summary>Panoya kopyalanan görüntüyü (Win+Shift+S vb.) otomatik tablete gönder.</summary>
+        /// <summary>Panoya kopyalanan görüntüyü (Win+Shift+S vb.) otomatik cihaza gönder.</summary>
         public bool AutoClipboard { get; set; } = false;
         public List<string> CalendarUrls { get; set; } = new List<string>();
         public List<string> Shelf { get; set; } = new List<string>();

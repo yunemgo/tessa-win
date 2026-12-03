@@ -16,7 +16,7 @@ namespace Tessa
 
         static readonly string[] WizTitles =
         {
-            "Kurulum", "Güvenlik duvarı", "Ağ türü", "Gelen dosyalar", "Otomatik başlatma", "Telefonu eşleştir", "Hazır",
+            "Kurulum", "Güvenlik duvarı", "Ağ türü", "Gelen dosyalar", "Otomatik başlatma", "Cihazı eşleştir", "Hazır",
         };
 
         int _wizStep;
@@ -81,7 +81,7 @@ namespace Tessa
             else if (_wizStep == WizPair) WizTick();
             else if (_wizStep == WizLast)
                 WizDoneHead.Text = _wizPairedName != null ? "Hazır: " + _wizPairedName + " eşleşti" :
-                    _bridge.Snapshot().Count > 0 ? "Hazır" : "Hazır (telefon henüz eşleşmedi)";
+                    _bridge.Snapshot().Count > 0 ? "Hazır" : "Hazır (henüz cihaz eşleşmedi)";
         }
 
         void Wiz_Next(object s, RoutedEventArgs e)
@@ -135,12 +135,12 @@ namespace Tessa
                 WizFwState.SetResourceReference(TextBlock.ForegroundProperty, "Accent");
                 WizFwText.Text = st.FirewallOff
                     ? "Windows Güvenlik Duvarı özel ağlarda kapalı, ayrıca izin gerekmiyor."
-                    : "Telefonun bu PC'ye bağlanması için gereken kurallar hazır (" + ports + ", özel ağlar).";
+                    : "Cihazlarının bu PC'ye bağlanması için gereken kurallar hazır (" + ports + ", özel ağlar).";
             }
             else
             {
                 WizFwState.Text = "İzin gerekiyor";
-                WizFwText.Text = "Telefonun bu PC'yi bulup dosya gönderebilmesi için Windows Güvenlik Duvarı'nda izin gerekiyor (" + ports + ", " +
+                WizFwText.Text = "Cihazlarının bu PC'yi bulup dosya gönderebilmesi için Windows Güvenlik Duvarı'nda izin gerekiyor (" + ports + ", " +
                                  "sadece Özel ve Etki alanı ağları). 'İzin ver'e basınca Windows yönetici onayı (UAC) isteyecek: Evet de." +
                                  (st.AppBlocked ? "\nDaha önce Windows'un sorduğu pencerede Tessa'ya izin verilmemiş; bu engel de kaldırılacak." : "");
                 WizFwBtn.Visibility = Visibility.Visible;
@@ -159,7 +159,7 @@ namespace Tessa
             {
                 WizFwState.Text = "İzin verilmedi";
                 WizFwState.SetResourceReference(TextBlock.ForegroundProperty, "Fg");
-                WizFwText.Text = "Tessa açık kalır ama telefon bu PC'yi bulamaz ve dosya gönderemez (PC'den telefona gönderme de çalışmaz). " +
+                WizFwText.Text = "Tessa açık kalır ama cihazların bu PC'yi bulamaz ve dosya gönderemez (PC'den cihaza gönderme de çalışmaz). " +
                                  "İleri ile devam edebilirsin; istediğin zaman Ayarlar > Kurulum sihirbazını yeniden aç ile tekrar deneyebilirsin.";
                 return;
             }
@@ -192,7 +192,7 @@ namespace Tessa
             else if (nets.Count == 0)
             {
                 WizNetState.Text = "Bir ağa bağlı değilsin";
-                WizNetText.Text = "Telefonla aynı Wi-Fi'a (ya da telefonun hotspot'una) bağlanınca 'Tekrar kontrol et'e bas. " +
+                WizNetText.Text = "Cihazınla aynı Wi-Fi'a (ya da cihazının hotspot'una) bağlanınca 'Tekrar kontrol et'e bas. " +
                                   "Bu adımı sonra Ayarlar > Kurulum sihirbazını yeniden aç ile de yapabilirsin.";
             }
             else
@@ -205,14 +205,14 @@ namespace Tessa
                 {
                     WizNetState.Text = "Tamam: " + names + (nets.All(n => n.Category == 2) ? " bir etki alanı ağı" : " Özel ağ");
                     WizNetState.SetResourceReference(TextBlock.ForegroundProperty, "Accent");
-                    WizNetText.Text = "Bu ağda telefon PC'yi bulabilir.";
+                    WizNetText.Text = "Bu ağda cihazların PC'yi bulabilir.";
                     if (_wizFwOk) StartBridge(); // izin var ve ağ Özel: Windows penceresi çıkmaz, beklemeye gerek yok
                 }
                 else
                 {
                     WizNetState.Text = names + " Ortak ağ olarak ayarlı";
-                    WizNetText.Text = "Windows, Ortak ağlarda başka cihazların bu PC'ye bağlanmasını engeller (telefon hotspot'unda sık olur). " +
-                                      "Kendi evinin ya da kendi telefonunun ağıysa 'Özel yap'a bas; Windows yönetici onayı (UAC) isteyecek. " +
+                    WizNetText.Text = "Windows, Ortak ağlarda başka cihazların bu PC'ye bağlanmasını engeller (mobil hotspot'ta sık olur). " +
+                                      "Kendi evinin ya da kendi cihazının hotspot'uysa 'Özel yap'a bas; Windows yönetici onayı (UAC) isteyecek. " +
                                       "Kafe, okul gibi herkese açık ağlarda Ortak kalması daha güvenli.";
                     WizNetBtn.Visibility = Visibility.Visible;
                 }
@@ -230,7 +230,7 @@ namespace Tessa
             if (res == NetSetup.Elev.Cancelled)
             {
                 WizNetState.Text = "Ağ Ortak kaldı";
-                WizNetText.Text = "Bu ağda telefon PC'yi bulamayabilir. Evdeki ağın Özel ise orada sorun olmaz. İleri ile devam edebilirsin.";
+                WizNetText.Text = "Bu ağda cihazların PC'yi bulamayabilir. Evdeki ağın Özel ise orada sorun olmaz. İleri ile devam edebilirsin.";
                 return;
             }
             await WizNetCheckAsync(res == NetSetup.Elev.Failed ? "Değiştirilemedi: " + err : null);
@@ -252,7 +252,7 @@ namespace Tessa
             if (WizCode.Text != c) WizCode.Text = c;
             var fp = _bridge.FingerprintShort;
             if (WizFp.Text != fp) WizFp.Text = fp;
-            var st = _bridgeErr != null ? "Sunucu açılamadı: " + _bridgeErr : "Telefon bekleniyor... (PC: " + BridgeServer.LocalIps() + ")";
+            var st = _bridgeErr != null ? "Sunucu açılamadı: " + _bridgeErr : "Cihaz bekleniyor... (PC: " + BridgeServer.LocalIps() + ")";
             if (WizPairState.Text != st) WizPairState.Text = st;
         }
 

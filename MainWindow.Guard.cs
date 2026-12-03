@@ -163,7 +163,7 @@ namespace Tessa
                 if (_missedFiles > 0)
                 {
                     TabShelf.IsChecked = true;
-                    TabletStatus.Text = _missedFiles == 1 ? "1 dosya geldi" : _missedFiles + " dosya geldi";
+                    Note(_missedFiles == 1 ? "1 dosya geldi" : _missedFiles + " dosya geldi");
                     _missedFiles = 0;
                 }
                 if (_timerMissed) { TabTimer.IsChecked = true; _timerMissed = false; }
