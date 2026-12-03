@@ -202,7 +202,7 @@ namespace Tessa
         void TryCollapse()
         {
             if (DevMode.Shot) return;
-            bool menuOpen = IslandMenu.IsOpen || ShelfMenu.IsOpen || (_outMenu != null && _outMenu.IsOpen) || HotPop.IsOpen;
+            bool menuOpen = IslandMenu.IsOpen || ShelfMenu.IsOpen || (_outMenu != null && _outMenu.IsOpen) || HotPop.IsOpen || (_cardMenu != null && _cardMenu.IsOpen);
             bool typing = Keyboard.FocusedElement is TextBox tb && tb.IsKeyboardFocusWithin && IsActive;
             if (Island.IsMouseOver || CursorOverIsland() || menuOpen || _dragOver || _draggingOut || typing || _ask != null || _confirming || DateTime.Now < _notifyUntil || WizOpen) return;
             _collapse.Stop();
@@ -540,6 +540,7 @@ namespace Tessa
         void SetupBridge()
         {
             _bridge.Received += (path, token) => Dispatcher.BeginInvoke(new Action(() => OnReceived(path, token)));
+            _bridge.TextReceived += (text, token) => Dispatcher.BeginInvoke(new Action(() => OnTextReceived(text, token)));
             _bridge.Paired += () => Dispatcher.BeginInvoke(new Action(() =>
             {
                 _cardsKey = "";
@@ -559,7 +560,7 @@ namespace Tessa
                 Tray.Current?.Notify("Gelen klasörüne ulaşılamadı (" + bad + "). Dosyalar Belgeler\\Tessa klasörüne kaydediliyor.")));
             // Sihirbaz görecek yeni kullanıcıda sunucu Firewall adımına kadar bekler (Windows'un kendi izin penceresi
             // sihirbazın üstüne çıkmasın). Diğer herkeste hemen başlar.
-            if (DevMode.Shot) RefreshBridgeUi(); // test ekran görüntüsü: sunucu yok, Firewall penceresi çıkmasın
+            if (DevMode.Shot && !DevMode.LocalBridge) RefreshBridgeUi(); // test ekran görüntüsü: sunucu yok, Firewall penceresi çıkmasın
             else if (!_settings.NeedsWizard) StartBridge();
             else RefreshBridgeUi();
 
@@ -774,7 +775,7 @@ namespace Tessa
         }
 
         void Ask_Pdf(object s, RoutedEventArgs e) => _ask?.TrySetResult(true);
-        void Ask_Orig(object s, RoutedEventArgs e) => _ask?.TrySetResult(false);
+        void Ask_Orig(object s, RoutedEventArgs e) { _askChoice?.TrySetResult(-1); _ask?.TrySetResult(false); }
 
         /// <summary>PDF hatası: Windows bildirimi + adada kısa mesaj. Dosya her durumda orijinal haliyle gider/kalır.</summary>
         void NotifyPdfFailed(string msg)
@@ -809,7 +810,11 @@ namespace Tessa
             return on.Length > 0 ? on : null;
         }
 
-        /// <summary>Panodaki dosya(lar) ya da görüntüyü cihazlara yollar. Ctrl+V (panel odaktayken) ve Ctrl+Alt+V (her yerde).</summary>
+        /// <summary>
+        /// Panodakini cihazlara yollar. Ctrl+V (panel odaktayken) ve Ctrl+Alt+V (her yerde).
+        /// Sıra: dosya > görsel > metin. Office kopyasında (metin + görsel) metin gider.
+        /// Dosya/görsel hedefi HotkeyTargets (seçili kart, yoksa Otomatik SS), metin hedefi TextTargetsAsync.
+        /// </summary>
         void PasteToDevices(IEnumerable<string> tokens = null)
         {
             var tk = tokens ?? HotkeyTargets();
@@ -823,9 +828,14 @@ namespace Tessa
                 }
             }
             catch { }
-            var png = ClipboardPng();
-            if (png != null) { SendImage(png, tk); return; }
-            Flash("Panoda gönderilecek görsel/dosya yok", 3);
+            var text = ClipboardText();
+            if (text == null || !ClipboardIsOffice())
+            {
+                var png = ClipboardPng();
+                if (png != null) { SendImage(png, tk); return; }
+            }
+            if (text != null) { _ = SendTextAsync(text, tokens); return; }
+            Say("Panoda gönderilecek bir şey yok");
         }
 
         void Window_PreviewKeyDown(object sender, KeyEventArgs e)

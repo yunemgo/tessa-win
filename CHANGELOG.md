@@ -3,6 +3,16 @@
 En yeni sürüm en üstte. Tessa açıksa güncellemek için: adaya sağ tıkla > Ayarlar > Güncelle.
 Tüm sürümler: [Releases](https://github.com/yunemgo/tessa-win/releases)
 
+## v26 (2026-12-03)
+- Metin gönderme, iki yönde (cihazda Tessa Phone v20 gerekir):
+  - Panoda sadece metin varken Ctrl+V (ya da Ctrl+Alt+V) metni cihaza gönderir. Eskiden hiçbir şey olmuyordu.
+  - Kart seçili değilse metin bağlı tek cihaza gider; birden fazla cihaz bağlıysa adada "Metin hangi cihaza gitsin?" diye sorar. Dosya ve resimlerde kural aynı kaldı.
+  - Cihaz kartına sağ tıklayınca "Metin gönder": panodaki metinle dolu bir kutu açılır, düzenleyip gönderirsin.
+  - Cihazdan gelen metin PC'nin panosuna kopyalanır, adada "Metin kopyalandı" yazar.
+- Word veya Excel'den kopyalayıp Ctrl+V yapınca resim yerine metin gider.
+- Panoda gönderilecek bir şey yoksa artık "Panoda gönderilecek bir şey yok" yazıyor.
+- Cihaz kartının sağ tık menüsünde "Adı değiştir" de var.
+
 ## v25 (2026-12-03)
 - Hava durumunda en yüksek ve en düşük sıcaklık artık oklarla gösteriliyor: "↑11° ↓5°" (özette, panelde ve 7 günlük listede).
 - Hava durumunda hiçbir yerde koordinat görünmez; sadece şehir/bölge adı yazar, ad bulunamazsa "Konumum".

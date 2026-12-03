@@ -11,7 +11,7 @@
 Windows'ta ekranın üst ortasında duran küçük bir "ada": dosya rafı, takvim, medya kontrolü ve telefonla kablosuz dosya aktarımı tek yerde.
 
 ## Özellikler
-- **Dosya aktarımı, iki yönde:** PC'den telefona/tablete sürükle-bırak ya da Ctrl+V; telefondan PC'ye Paylaş > Tessa.
+- **Dosya ve metin aktarımı, iki yönde:** PC'den telefona/tablete sürükle-bırak ya da Ctrl+V; telefondan PC'ye Paylaş > Tessa. Gelen metin PC'de panoya kopyalanır.
 - **Office dosyalarını PDF'e çevirerek gönderme:** Word, PowerPoint ve Excel dosyaları istersen PDF olarak gider.
 - **Raf:** Dosyaları adaya bırakıp sonra kullanmak üzere bekletme.
 - **Takvim:** Yaklaşan etkinlikler adada.
@@ -116,8 +116,9 @@ güncelleme ya da exe'yi taşımak onları bozmaz. Elle eklemek için (yönetici
 
 Ağı Özel yapmak için: Windows Ayarlar > Ağ ve İnternet > Wi-Fi (ya da Ethernet) > ağın adı > **Özel ağ**.
 
-**Klavye kısayolları:** Ctrl+V (ada açıkken) panodaki dosyayı/resmi gönderir, Ctrl+Alt+V ada kapalıyken de gönderir,
-Ctrl+Alt+S ekran görüntüsü alıp gönderir. Bir cihaz kartı seçiliyse hedef odur.
+**Klavye kısayolları:** Ctrl+V (ada açıkken) panodakini gönderir: dosya, resim ya da metin. Ctrl+Alt+V ada kapalıyken de gönderir,
+Ctrl+Alt+S ekran görüntüsü alıp gönderir. Bir cihaz kartı seçiliyse hedef odur. Metinde kart seçili değilse bağlı tek cihaza gider,
+birden fazla cihaz bağlıysa adada "Hangi cihaza?" diye sorar. Cihaz kartına sağ tıklayıp **Metin gönder** de seçebilirsin.
 
 **PDF dönüşümü:** Office görünmeden çalışır, sadece kendi açtığı Office sürecini kapatır (açık belgelerine dokunmaz).
 Geçici dosyalar `%TEMP%\Tessa-pdf-...` içinde oluşur ve iş bitince silinir. Soruya 15 sn içinde cevap verilmezse orijinal gider.

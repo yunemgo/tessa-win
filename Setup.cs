@@ -24,6 +24,8 @@ namespace Tessa
         /// <summary>Test kopyasını yatayda kaydırır (DIP), gerçek ada ile üst üste binmesin.</summary>
         /// <summary>Sadece test modunda (TESSA_DEV_SHOT=1): açılışta Ayarlar açılır ve ada kapanmaz (ekran görüntüsü için).</summary>
         public static bool Shot => On && Environment.GetEnvironmentVariable("TESSA_DEV_SHOT") == "1";
+        /// <summary>Test modunda (TESSA_DEV_BRIDGE=1): ekran görüntüsü modunda da sunucu başlar, sadece 127.0.0.1 dinler (Firewall penceresi çıkmaz).</summary>
+        public static bool LocalBridge => On && Environment.GetEnvironmentVariable("TESSA_DEV_BRIDGE") == "1";
         public static readonly int OffsetX = int.TryParse(Environment.GetEnvironmentVariable("TESSA_DEV_X"), out var x) ? x : 0;
 
         /// <summary>Sadece test modunda: dev klasörüne guard.log satırı yazar.</summary>

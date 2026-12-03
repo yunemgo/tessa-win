@@ -274,6 +274,7 @@ namespace Tessa
                     if (_sel.Contains(tok)) _sel.Remove(tok); else _sel.Add(tok);
                     UpdateSelUi();
                 };
+                root.ContextMenu = CardMenu(tok); // Metin gönder, Adı değiştir
                 // Bırakma hedefi: dışarıdan (Explorer) ve Tessa'nın kendi rafından gelen dosyaları kabul eder
                 root.DragEnter += (s, e) => { if (e.Data.GetDataPresent(DataFormats.FileDrop)) HiOn(); };
                 root.DragOver += (s, e) =>

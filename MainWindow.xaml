@@ -1421,6 +1421,7 @@
                         Background="{DynamicResource IslandBg}" BorderBrush="{DynamicResource AccentStrong}" BorderThickness="1">
                     <DockPanel>
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <StackPanel x:Name="AskMore" Orientation="Horizontal"/>
                             <Button x:Name="AskYesBtn" Style="{StaticResource AccentBtn}" Content="PDF" Click="Ask_Pdf"/>
                             <Button x:Name="AskOrigBtn" Style="{StaticResource PillBtn}" Content="Orijinal" Click="Ask_Orig" Margin="0"/>
                         </StackPanel>

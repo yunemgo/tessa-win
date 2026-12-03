@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Security;
@@ -19,6 +19,8 @@ namespace Tessa
         public string Mime;
         public long Size;
         public string Path;
+        /// <summary>Metin gönderimi: poll yanıtında "text" olarak da gider (yeni cihaz bildirim gösterir, eski cihaz .txt dosyasını kaydeder).</summary>
+        public string Text;
         public SharedDir S;
     }
 
@@ -101,6 +103,8 @@ namespace Tessa
         public event Action Paired;             // eşleşme tamamlandı (herhangi bir thread)
         public event Action<string> PairRejected; // (cihaz modeli) en fazla 4 cihaz: yeni cihaz reddedildi
         public event Action<string, string> PdfFailed; // (dosya adı, hata) gelen Office dosyası PDF'e çevrilemedi, orijinal kaydedildi
+        public event Action<string, string> TextReceived; // (metin, cihaz token'ı) cihazdan metin geldi (herhangi bir thread)
+        public const int MaxText = 1024 * 1024;
 
         public BridgeServer(Settings s)
         {
@@ -277,7 +281,7 @@ namespace Tessa
 
             try
             {
-                _tcp = new TcpListener(IPAddress.Any, HttpPort);
+                _tcp = new TcpListener(DevMode.LocalBridge ? IPAddress.Loopback : IPAddress.Any, HttpPort);
                 _tcp.Start();
                 _ = Task.Run(AcceptLoop);
             }
@@ -285,7 +289,8 @@ namespace Tessa
 
             try
             {
-                _udp = new UdpClient(UdpPort) { EnableBroadcast = true };
+                _udp = DevMode.LocalBridge ? new UdpClient(new IPEndPoint(IPAddress.Loopback, UdpPort)) : new UdpClient(UdpPort);
+                _udp.EnableBroadcast = true;
                 _ = Task.Run(UdpLoop);
             }
             catch { /* keşif çalışmazsa cihaz IP'yi elle girebilir */ }
@@ -312,7 +317,11 @@ namespace Tessa
 
         public void EnqueueBytes(string name, byte[] data, IEnumerable<string> tokens = null) => Publish(name, dest => File.WriteAllBytes(dest, data), tokens);
 
-        void Publish(string name, Action<string> write, IEnumerable<string> tokens)
+        /// <summary>Metni cihaz(lar)a yollar. Eski cihaz sürümleri için aynı zamanda Metin_....txt dosyasıdır.</summary>
+        public void EnqueueText(string text, IEnumerable<string> tokens) =>
+            Publish("Metin_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".txt", dest => File.WriteAllText(dest, text, new UTF8Encoding(false)), tokens, text);
+
+        void Publish(string name, Action<string> write, IEnumerable<string> tokens, string text = null)
         {
             foreach (var c in System.IO.Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
             List<Dev> targets;
@@ -334,7 +343,7 @@ namespace Tessa
             {
                 foreach (var d in targets)
                 {
-                    d.Queue.Add(new Offer { Id = Guid.NewGuid().ToString("N"), Name = name, Mime = MimeOf(name), Size = size, Path = path, S = sh });
+                    d.Queue.Add(new Offer { Id = Guid.NewGuid().ToString("N"), Name = name, Mime = MimeOf(name), Size = size, Path = path, S = sh, Text = text });
                     foreach (var w in d.Waiters) w.TrySetResult(true);
                 }
             }
@@ -531,7 +540,7 @@ namespace Tessa
                             lock (_lock) { dev.Waiters.Remove(tcs); snap = dev.Queue.ToArray(); }
                         }
                         Interlocked.Exchange(ref dev.LastPoll, DateTime.UtcNow.Ticks);
-                        var items = snap.Select(o => new { id = o.Id, name = o.Name, mime = o.Mime, size = o.Size }).ToArray();
+                        var items = snap.Select(o => new { id = o.Id, name = o.Name, mime = o.Mime, size = o.Size, text = o.Text }).ToArray();
                         await Reply(ns, 200, "OK", JsonSerializer.Serialize(new { items }), "application/json");
                         return;
                     }
@@ -589,6 +598,28 @@ namespace Tessa
                             try { Directory.Delete(o.S.Dir, true); } catch { }
                         }
                         await Reply(ns, 200, "OK", "tamam");
+                        return;
+                    }
+
+                    // Cihazdan metin: PC panosuna kopyalanır. Eski PC sürümleri 404 verir, cihaz o zaman .txt dosyası yollar.
+                    if (path == "/text" && method == "POST")
+                    {
+                        if (!headers.TryGetValue("Content-Length", out var tl) || !int.TryParse(tl, out var tlen) || tlen < 0)
+                        {
+                            await Reply(ns, 411, "Length Required", "uzunluk gerekli");
+                            return;
+                        }
+                        if (tlen > MaxText) { await Reply(ns, 413, "Payload Too Large", "metin çok uzun"); return; }
+                        var tb = new byte[tlen];
+                        int got = 0;
+                        while (got < tlen)
+                        {
+                            int n = await br.ReadAsync(tb, got, tlen - got);
+                            if (n <= 0) throw new IOException("bağlantı kesildi");
+                            got += n;
+                        }
+                        await Reply(ns, 200, "OK", "tamam");
+                        TextReceived?.Invoke(Encoding.UTF8.GetString(tb), dev.Token);
                         return;
                     }
 
