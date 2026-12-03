@@ -3,6 +3,11 @@
 En yeni sürüm en üstte. Tessa açıksa güncellemek için: adaya sağ tıkla > Ayarlar > Güncelle.
 Tüm sürümler: [Releases](https://github.com/yunemgo/tessa-win/releases)
 
+## v25 (2026-12-03)
+- Hava durumunda en yüksek ve en düşük sıcaklık artık oklarla gösteriliyor: "↑11° ↓5°" (özette, panelde ve 7 günlük listede).
+- Hava durumunda hiçbir yerde koordinat görünmez; sadece şehir/bölge adı yazar, ad bulunamazsa "Konumum".
+- Hava durumu panelinde "Hissedilen" ve "UV" satırlarının kesilmesi düzeltildi.
+
 ## v24 (2026-12-03)
 - Tema ayarları düzeltildi: bir seçim artık başka bir ayarı kendiliğinden değiştirmiyor.
   - Palet seçmek bütün renkleri değiştirir ama modu (Koyu/Açık) değiştirmez. Açık moddayken koyu bir palet seçince o paletin açık hâli gelir.

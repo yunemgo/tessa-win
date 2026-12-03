@@ -164,6 +164,14 @@ namespace Tessa
         };
 
         public static string Deg(double t) => ((int)Math.Round(t)).ToString(Inv) + "°";
+
+        /// <summary>En yüksek / en düşük: "↑11° ↓5°" (özet, panel ve 7 gün aynı biçim).</summary>
+        public static string HiLo(double max, double min) => "↑" + Deg(max) + " ↓" + Deg(min);
+
+        /// <summary>Gösterilecek yer adı: hiçbir yerde koordinat görünmez; ad yoksa ya da sayılardan oluşuyorsa "Konumum".</summary>
+        public static string PlaceName(string s) =>
+            string.IsNullOrWhiteSpace(s) || System.Text.RegularExpressions.Regex.IsMatch(s, @"^[\d\s.,;:°+\-NSEWKDBG]*$") ? "Konumum" : s.Trim();
+
         public static string DayName(DateTime d) => d.Date == DateTime.Today ? "Bugün" : Tr.DateTimeFormat.GetAbbreviatedDayName(d.DayOfWeek);
 
         // ---------------- Şehir arama (Open-Meteo geocoding) ----------------

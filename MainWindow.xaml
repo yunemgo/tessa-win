@@ -955,37 +955,37 @@
                             </Grid.RowDefinitions>
 
                             <!-- Şimdi -->
-                            <Border Grid.RowSpan="3" Style="{StaticResource Card}" Padding="14,10">
+                            <Border Grid.RowSpan="3" Style="{StaticResource Card}" Padding="14,8">
                                 <DockPanel>
                                     <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
-                                        <TextBlock x:Name="WxNowIcon" FontFamily="Segoe UI Symbol" FontSize="30" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                                        <TextBlock x:Name="WxNowTemp" FontSize="34" FontWeight="SemiBold" FontFamily="Segoe UI Variable Display, Segoe UI" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="WxNowIcon" FontFamily="Segoe UI Symbol" FontSize="26" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                        <TextBlock x:Name="WxNowTemp" FontSize="30" FontWeight="SemiBold" FontFamily="Segoe UI Variable Display, Segoe UI" VerticalAlignment="Center"/>
                                     </StackPanel>
                                     <TextBlock x:Name="WxNowDesc" DockPanel.Dock="Top" FontSize="{DynamicResource F13}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                                     <TextBlock x:Name="WxNowCity" DockPanel.Dock="Top" FontSize="{DynamicResource F11}" Foreground="{DynamicResource SubFg}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
-                                    <Grid Margin="0,8,0,0" VerticalAlignment="Bottom">
+                                    <Grid Margin="0,4,0,0" VerticalAlignment="Bottom">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition/>
                                             <ColumnDefinition/>
                                         </Grid.ColumnDefinitions>
                                         <Grid.RowDefinitions>
-                                            <RowDefinition/>
-                                            <RowDefinition/>
-                                            <RowDefinition/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
                                         </Grid.RowDefinitions>
-                                        <StackPanel Margin="0,0,0,6">
+                                        <StackPanel Margin="0,0,0,3">
                                             <TextBlock Text="Hissedilen" FontSize="{DynamicResource F10}" Foreground="{DynamicResource SubFg}"/>
                                             <TextBlock x:Name="WxFeels" FontSize="{DynamicResource F12}" FontWeight="SemiBold"/>
                                         </StackPanel>
-                                        <StackPanel Grid.Column="1" Margin="0,0,0,6">
+                                        <StackPanel Grid.Column="1" Margin="0,0,0,3">
                                             <TextBlock Text="Nem" FontSize="{DynamicResource F10}" Foreground="{DynamicResource SubFg}"/>
                                             <TextBlock x:Name="WxHum" FontSize="{DynamicResource F12}" FontWeight="SemiBold"/>
                                         </StackPanel>
-                                        <StackPanel Grid.Row="1" Margin="0,0,0,6">
+                                        <StackPanel Grid.Row="1" Margin="0,0,0,3">
                                             <TextBlock Text="UV" FontSize="{DynamicResource F10}" Foreground="{DynamicResource SubFg}"/>
                                             <TextBlock x:Name="WxUv" FontSize="{DynamicResource F12}" FontWeight="SemiBold"/>
                                         </StackPanel>
-                                        <StackPanel Grid.Row="1" Grid.Column="1" Margin="0,0,0,6">
+                                        <StackPanel Grid.Row="1" Grid.Column="1" Margin="0,0,0,3">
                                             <TextBlock Text="Rüzgâr" FontSize="{DynamicResource F10}" Foreground="{DynamicResource SubFg}"/>
                                             <TextBlock x:Name="WxWind" FontSize="{DynamicResource F12}" FontWeight="SemiBold"/>
                                         </StackPanel>

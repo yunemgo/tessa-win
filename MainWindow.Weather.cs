@@ -119,12 +119,12 @@ namespace Tessa
             {
                 var t = WxToday();
                 WxSumIcon.Text = Weather.Icon(_wx.Code, _wx.Day);
-                WxSumCity.Text = _wx.City;
+                WxSumCity.Text = Weather.PlaceName(_wx.City);
                 WxSumText.Text = " · " + Weather.Describe(_wx.Code) + " · " + Weather.Deg(_wx.Temp) +
-                                 (t != null ? " · Y:" + Weather.Deg(t.Max) + " D:" + Weather.Deg(t.Min) : "");
+                                 (t != null ? " · " + Weather.HiLo(t.Max, t.Min) : "");
                 WxSummary.ToolTip = "Hava durumu: ayrıntılar için tıkla\nSon güncelleme " + _wx.Fetched.ToString("HH:mm") +
                                     (_wxFailed ? " (internete bağlanılamadı)" : "");
-                WxSumCity.ToolTip = _wx.City;
+                WxSumCity.ToolTip = Weather.PlaceName(_wx.City);
             }
             else if (on)
             {
@@ -268,7 +268,7 @@ namespace Tessa
             WxNowIcon.Text = Weather.Icon(_wx.Code, _wx.Day);
             WxNowTemp.Text = Weather.Deg(_wx.Temp);
             WxNowDesc.Text = Weather.Describe(_wx.Code);
-            WxNowCity.Text = _wx.City + (t != null ? " · Y:" + Weather.Deg(t.Max) + " D:" + Weather.Deg(t.Min) : "");
+            WxNowCity.Text = Weather.PlaceName(_wx.City) + (t != null ? " · " + Weather.HiLo(t.Max, t.Min) : "");
             WxFeels.Text = Weather.Deg(_wx.Feels);
             WxHum.Text = "%" + _wx.Humidity;
             double uv = _wx.Day ? _wx.Uv : (t?.Uv ?? 0);
@@ -306,8 +306,8 @@ namespace Tessa
                 var ic = Tb(Weather.Icon(d.Code), "F13", font: "Segoe UI Symbol"); ic.Margin = new Thickness(0, 2, 0, 1);
                 sp.Children.Add(ic);
                 var mm = Tb("", "F12");
-                mm.Inlines.Add(new System.Windows.Documents.Run(Weather.Deg(d.Max)) { FontWeight = FontWeights.SemiBold });
-                var lo = new System.Windows.Documents.Run(" " + Weather.Deg(d.Min));
+                mm.Inlines.Add(new System.Windows.Documents.Run("↑" + Weather.Deg(d.Max)) { FontWeight = FontWeights.SemiBold });
+                var lo = new System.Windows.Documents.Run(" ↓" + Weather.Deg(d.Min));
                 lo.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "SubFg");
                 mm.Inlines.Add(lo);
                 sp.Children.Add(mm);
@@ -337,8 +337,8 @@ namespace Tessa
             WxSettingsBody.IsEnabled = _settings.WeatherOn;
             WxSettingsBody.Opacity = _settings.WeatherOn ? 1 : 0.5;
             WxLocText.Text = _settings.WeatherUseLocation
-                ? "Konum: " + (_settings.WeatherCity ?? "Konumum") + " (konumum, her güncellemede yenilenir)"
-                : _settings.WeatherLat.HasValue ? "Konum: " + _settings.WeatherCity : "Konum seçilmedi. Şehir ara ya da konumunu kullan.";
+                ? "Konum: " + Weather.PlaceName(_settings.WeatherCity) + " (Windows konumu, her güncellemede yenilenir)"
+                : _settings.WeatherLat.HasValue ? "Konum: " + Weather.PlaceName(_settings.WeatherCity) : "Konum seçilmedi. Şehir ara ya da konumunu kullan.";
             WxLocBtn.Style = (Style)FindResource(_settings.WeatherUseLocation ? "AccentBtn" : "PillBtn");
         }
 
