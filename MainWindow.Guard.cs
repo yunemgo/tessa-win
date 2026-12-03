@@ -76,7 +76,7 @@ namespace Tessa
 
             var fg = GetForegroundWindow();
             // Kendi penceremiz (ada, Onay penceresi...) öne gelince tam ekran durumu değişmesin
-            if (!IsOwnWindow(fg))
+            if (!IsOwnWindow(fg) || IsFocusFullWindow(fg)) // tam ekran sayaç gerçek tam ekran gibi sayılır
             {
                 bool fs = IsFullscreen(fg, h);
                 if (fs != _fs) DevMode.Log("fullscreen=" + fs + " fg=" + Describe(fg));

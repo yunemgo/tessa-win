@@ -17,6 +17,8 @@ namespace Tessa
     public partial class MainWindow
     {
         const double CompactMinW = 188, CompactMaxW = 240;
+        /// <summary>Kapalı adada ikincil öğelerin (hava, pil, odak süresi; müzikte saat) opaklığı.</summary>
+        const double SecOpacity = 0.7;
         static readonly TimeSpan WxMaxAge = TimeSpan.FromMinutes(30);
 
         double _cw = CompactMinW;
@@ -156,15 +158,23 @@ namespace Tessa
             _batKnown = false;
             if (!GetSystemPowerStatus(out var p) || (p.Flag & 128) != 0 || p.Percent == 255) { BatMini.Visibility = Visibility.Collapsed; return; }
             _batKnown = true;
+            // Test (TESSA_DEV_SHOT): TESSA_DEV_BAT=45c (şarjda %45) ya da 15 (pilde %15)
+            var fakeBat = DevMode.Shot ? Environment.GetEnvironmentVariable("TESSA_DEV_BAT") : null;
+            if (!string.IsNullOrEmpty(fakeBat) && byte.TryParse(fakeBat.TrimEnd('c'), out var fb))
+            {
+                p.Percent = fb;
+                p.Flag = (byte)(fakeBat.EndsWith("c") ? 8 : 0);
+                p.AC = (byte)(fakeBat.EndsWith("c") ? 1 : 0);
+            }
             bool charging = (p.Flag & 8) != 0;
             int pct = Math.Clamp((int)p.Percent, 0, 100);
             int lvl = (int)Math.Round(pct / 10.0);
             BatMiniIcon.Text = lvl >= 10 ? "" : ((char)(0xE850 + lvl)).ToString();
-            BatMiniPct.Text = "%" + pct;
+            BatMiniPct.Text = pct.ToString(); // simge zaten pil olduğunu gösteriyor
             BatMiniBolt.Visibility = charging ? Visibility.Visible : Visibility.Collapsed;
             bool low = !charging && p.AC != 1 && pct <= 20;
-            if (low) { BatMiniIcon.Foreground = Brushes.IndianRed; BatMiniPct.Foreground = Brushes.IndianRed; }
-            else { BatMiniIcon.ClearValue(TextBlock.ForegroundProperty); BatMiniPct.ClearValue(TextBlock.ForegroundProperty); }
+            if (low) { BatMiniIcon.Foreground = Brushes.IndianRed; BatMiniPct.Foreground = Brushes.IndianRed; BatMini.Opacity = 1; } // uyarı tam opak
+            else { BatMiniIcon.ClearValue(TextBlock.ForegroundProperty); BatMiniPct.ClearValue(TextBlock.ForegroundProperty); BatMini.Opacity = SecOpacity; }
             BatMini.ToolTip = "Pil %" + pct + (charging ? " · Şarj oluyor" : p.AC == 1 ? " · Fişte" : "");
             BatMini.Visibility = Visibility.Visible;
         }
@@ -199,7 +209,7 @@ namespace Tessa
 
             const double gap = 10, pad = 24;
             double need;
-            if (_mediaMode) need = pad + 2 * Math.Max(W(CompactClock), bat + gap) + bars + 2 * gap;
+            if (_mediaMode) need = pad + 2 * Math.Max(W(CompactClock) * Look.SecRatio, bat + gap) + bars + 2 * gap;
             else
             {
                 double left = status ? W((FrameworkElement)CompactStatus.Parent) : wx ? W(WxMini) : 0;

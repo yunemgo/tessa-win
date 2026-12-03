@@ -38,8 +38,7 @@ namespace Tessa
         readonly Random _rnd = new Random();
 
         bool _expanded, _dragOver, _draggingOut;
-        DateTime? _timerEnd, _shutdownAt, _sleepAt;
-        string _shutdownLabel = "";
+        DateTime? _shutdownAt, _sleepAt;
         Point _dragStart;
         ShelfItem _dragItem;
         int _pollCounter;
@@ -99,6 +98,7 @@ namespace Tessa
             var at = DateTime.Now.AddHours(1);
             AH.Text = at.Hour.ToString("00");
             AM.Text = at.Minute.ToString("00");
+            InitFocus();
 
             BuildBars();
             StartupCheck.IsChecked = Startup.IsEnabled();
@@ -126,6 +126,8 @@ namespace Tessa
                 if (_settings.NeedsWizard) OpenWizard();
                 else if (DevMode.Shot && devPage == "compact") { } // test: kapalı ada
                 else if (DevMode.Shot && devPage == "weather") { Expand(); ShowWeatherPage(true); }
+                else if (DevMode.Shot && devPage == "timer") { TabTimer.IsChecked = true; Expand(); }
+                else if (DevMode.Shot && devPage == "full") { FocusFull_Click(null, null); }
                 else if (DevMode.Shot) { TabSettings.IsChecked = true; Expand(); } // test: ekran görüntüsü
                 else Announce("Tessa açıldı");
                 try { await _media.InitAsync(); } catch { }
@@ -202,7 +204,7 @@ namespace Tessa
         void TryCollapse()
         {
             if (DevMode.Shot) return;
-            bool menuOpen = IslandMenu.IsOpen || ShelfMenu.IsOpen || (_outMenu != null && _outMenu.IsOpen) || HotPop.IsOpen || (_cardMenu != null && _cardMenu.IsOpen);
+            bool menuOpen = IslandMenu.IsOpen || ShelfMenu.IsOpen || (_outMenu != null && _outMenu.IsOpen) || HotPop.IsOpen || SoundPop.IsOpen || StatPop.IsOpen || (_cardMenu != null && _cardMenu.IsOpen);
             bool typing = Keyboard.FocusedElement is TextBox tb && tb.IsKeyboardFocusWithin && IsActive;
             if (Island.IsMouseOver || CursorOverIsland() || menuOpen || _dragOver || _draggingOut || typing || _ask != null || _confirming || DateTime.Now < _notifyUntil || WizOpen) return;
             _collapse.Stop();
@@ -286,7 +288,7 @@ namespace Tessa
 
         // ---------- Medya modu (kapalı ada) ----------
         const int MediaHoldMs = 1500, ShiftMs = 200;
-        const double ClockDim = 0.7;
+        const double ClockDim = SecOpacity; // müzikte saat ikincil öğe
         bool _mediaMode;
         (bool, bool, Visibility) _sideKey;
         DateTime _lastPlay = DateTime.MinValue, _barsFadeUntil = DateTime.MinValue, _shiftUntil = DateTime.MinValue;
@@ -318,6 +320,9 @@ namespace Tessa
 
             ClockShift.BeginAnimation(TranslateTransform.XProperty, A(on ? ClockLeftX() : 0));
             CompactClock.BeginAnimation(OpacityProperty, A(on ? ClockDim : 1));
+            // Müzikte saat ikincil: pil ile aynı boyut (Look.SecRatio) ve opaklık
+            ClockScale.BeginAnimation(ScaleTransform.ScaleXProperty, A(on ? Look.SecRatio : 1));
+            ClockScale.BeginAnimation(ScaleTransform.ScaleYProperty, A(on ? Look.SecRatio : 1));
 
             if (on)
             {
@@ -379,41 +384,11 @@ namespace Tessa
 
             string status = "";
 
-            if (_timerEnd.HasValue)
-            {
-                var left = _timerEnd.Value - now;
-                if (left <= TimeSpan.Zero)
-                {
-                    _timerEnd = null;
-                    TimerText.Text = "Süre doldu";
-                    SystemSounds.Exclamation.Play();
-                    TabTimer.IsChecked = true;
-                    if (_fsHidden) _timerMissed = true; // tam ekranda ada açılmaz, çıkınca özet
-                    else { Expand(); _collapse.Start(); }
-                }
-                else
-                {
-                    TimerText.Text = Fmt(left);
-                    status = Fmt(left);
-                }
-            }
+            // Sol durum önceliği: kısa flash (aşağıda) > odak/mola > PC kapatma geri sayımı
+            if (_fStarted) status = Fmt(FocusLeft);
 
-            var target = _shutdownAt ?? _sleepAt;
-            if (target.HasValue)
-            {
-                var left = target.Value - now;
-                if (left < TimeSpan.Zero) left = TimeSpan.Zero;
-                ShutdownText.Text = Fmt(left);
-                ShutdownText.ToolTip = _shutdownLabel;
-                if (status.Length == 0) status = Fmt(left);
-
-                if (_sleepAt.HasValue && left == TimeSpan.Zero)
-                {
-                    _sleepAt = null;
-                    ShutdownText.Text = "Planlı değil";
-                    SetSuspendState(false, false, false);
-                }
-            }
+            var sdLeft = ShutdownTick(now);
+            if (sdLeft.HasValue && status.Length == 0) status = Fmt(sdLeft.Value);
 
             // Kompakt görünümde yer dar: yalnızca kısa mesajlar yazı olarak gösterilir (gönderme durumu simgeyle)
             if (_flash != null && now < _flashUntil && _flash.Length <= 8) status = _flash;
@@ -434,7 +409,7 @@ namespace Tessa
             PageShelf.Visibility = TabShelf.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             PageTimer.Visibility = TabTimer.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             if (sender != null) { _wxPageOpen = false; PageWeather.Visibility = Visibility.Collapsed; }
-            if (TabSettings.IsChecked == true) UpdateWxSettings();
+            if (TabSettings.IsChecked == true) { UpdateWxSettings(); RefreshFocusSettings(); }
         }
 
         // ---------- Medya ----------
@@ -1070,116 +1045,6 @@ namespace Tessa
             var t = b.Text.Trim();
             return int.TryParse(t, out var v) && v >= 0 ? v : 0;
         }
-
-        static TimeSpan ReadHms(TextBox h, TextBox m, TextBox s) =>
-            new TimeSpan(Num(h), Num(m), Num(s));
-
-        static void SetHms(string tag, TextBox h, TextBox m, TextBox s)
-        {
-            var p = tag.Split(':');
-            h.Text = p[0]; m.Text = p[1]; s.Text = p[2];
-        }
-
-        // ---------- Sayaç ----------
-        void TimerPreset_Click(object s, RoutedEventArgs e)
-        {
-            SetHms((string)((Button)s).Tag, TH, TM, TS);
-            TimerStart_Click(s, e);
-        }
-
-        void TimerStart_Click(object s, RoutedEventArgs e)
-        {
-            var d = ReadHms(TH, TM, TS);
-            if (d <= TimeSpan.Zero) return;
-            _timerEnd = DateTime.Now + d;
-            OnTick();
-        }
-
-        void TimerStop_Click(object s, RoutedEventArgs e)
-        {
-            _timerEnd = null;
-            TimerText.Text = "00:00";
-            OnTick();
-        }
-
-        // ---------- PC kapatma ----------
-        void Mode_Checked(object s, RoutedEventArgs e)
-        {
-            if (InPanel == null) return;
-            InPanel.Visibility = ModeIn.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-            AtPanel.Visibility = ModeAt.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-        }
-
-        void ShutdownPreset_Click(object s, RoutedEventArgs e)
-        {
-            ModeIn.IsChecked = true;
-            SetHms((string)((Button)s).Tag, SH, SM, SS);
-            ShutdownStart_Click(s, e);
-        }
-
-        void ShutdownStart_Click(object s, RoutedEventArgs e)
-        {
-            DateTime when;
-            if (ModeAt.IsChecked == true)
-            {
-                int h = Num(AH), m = Num(AM), sec = Num(AS);
-                if (h > 23 || m > 59 || sec > 59) { ShutdownText.Text = "Saat hatalı"; return; }
-                when = DateTime.Today.AddHours(h).AddMinutes(m).AddSeconds(sec);
-                if (when <= DateTime.Now) when = when.AddDays(1);
-            }
-            else
-            {
-                var d = ReadHms(SH, SM, SS);
-                if (d <= TimeSpan.Zero) return;
-                when = DateTime.Now + d;
-            }
-
-            CancelAll();
-            int seconds = Math.Max(1, (int)Math.Round((when - DateTime.Now).TotalSeconds));
-            string act;
-            if (ActSleep.IsChecked == true)
-            {
-                _sleepAt = when; // uyku: shutdown.exe desteklemiyor, kendimiz yaparız
-                act = "Uyku";
-            }
-            else
-            {
-                bool restart = ActRestart.IsChecked == true;
-                RunShutdown($"{(restart ? "/r" : "/s")} /t {seconds}");
-                _shutdownAt = when;
-                act = restart ? "Yeniden başlatma" : "Kapanış";
-            }
-            _shutdownLabel = $"{act}: {when:dd.MM HH:mm:ss}";
-            OnTick();
-        }
-
-        void ShutdownCancel_Click(object s, RoutedEventArgs e)
-        {
-            CancelAll();
-            ShutdownText.Text = "Planlı değil";
-            OnTick();
-        }
-
-        void CancelAll()
-        {
-            RunShutdown("/a");
-            _shutdownAt = null;
-            _sleepAt = null;
-            _shutdownLabel = "";
-        }
-
-        static void RunShutdown(string args)
-        {
-            try
-            {
-                var p = Process.Start(new ProcessStartInfo("shutdown.exe", args) { CreateNoWindow = true, UseShellExecute = false });
-                p?.WaitForExit(3000);
-            }
-            catch { }
-        }
-
-        [DllImport("powrprof.dll")] static extern bool SetSuspendState(bool hibernate, bool force, bool disableWake);
-
         // ---------- Takvim ----------
         void BuildCalendar()
         {

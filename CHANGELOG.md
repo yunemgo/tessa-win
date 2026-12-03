@@ -3,6 +3,24 @@
 En yeni sürüm en üstte. Tessa açıksa güncellemek için: adaya sağ tıkla > Ayarlar > Güncelle.
 Tüm sürümler: [Releases](https://github.com/yunemgo/tessa-win/releases)
 
+## v28 (2026-12-03)
+- Zamanlayıcı sekmesi yeniden tasarlandı:
+  - Solda yeni "Odak" kartı: büyük, dönen (flip) rakamlar ve ilerleme çubuğu. Modlar: Pomodoro 25/5, Uzun 50/10 ve Serbest (eski sayaç).
+  - 4 odaktan sonra 15 dk uzun mola. Biten seanslar 4 noktayla gösterilir. Başlat/Duraklat, Sıfırla, Atla düğmeleri var.
+  - "Neye çalışıyorsun?" kutusu: yazdığın konu sekmede ve tam ekran sayaçta görünür. Küçük adanın üstüne gelince ipucu olarak çıkar.
+  - Bugünün özeti ("3 seans · 1 sa 15 dk") ve son 7 günün grafiği; özete tıklayınca açılır.
+  - Sesler (♪ düğmesi): başlangıç/bitiş bipi, son 10 saniye bipi, tik sesi. Arka plan sesi olarak yağmur, beyaz gürültü ya da kahverengi gürültü çalabilir; kendi ses seviyesi var.
+  - "Tam ekran" düğmesi büyük bir sayaç açar. Flip koyu, Flip açık ve Minimal stilleri var, renkleri temaya uyar. Esc ile kapanır.
+  - Ayarlar'da yeni "Odak" bölümü: Pomodoro süreleri, uzun mola, "mola bitince odak kendiliğinden başlasın", tam ekran stili ve hangi ekranda açılacağı.
+  - Odak sürerken küçük adada kalan süre ve altta ince bir ilerleme çubuğu görünür.
+- PC kapatma kartı küçüldü:
+  - Kapat / Yeniden başlat / Uyku seçilir, sonra 30 dk, 1 sa, 2 sa, Özel ya da Saatinde.
+  - Planlanınca kalan süre, İptal ve +10 dk görünür.
+  - Kapanmadan 1 dakika önce adada uyarı çıkar: "Ertele 10 dk" ya da "İptal et".
+- Küçük adada saat daha belirgin oldu. Hava durumu, pil ve odak süresi daha küçük ve soluk görünür.
+  - Müzik çalarken ses çubukları öne çıkar; saat ve pil aynı küçük boyutta kalır.
+  - Pil simgesi küçüldü ve "%100" yerine sadece "100" yazar. Şarj işareti ve %20 altında kırmızı renk aynen duruyor.
+
 ## v27 (2026-12-03)
 - Cihaz ekranında PC'nin adının yanında bağlı olunan ağın adı görünür (ör. "Bağlı: YUNUS-PC · ev-wifi"). Cihazda Tessa Phone v20 gerekir; cihazda konum izni istenmez.
 

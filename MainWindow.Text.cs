@@ -131,7 +131,7 @@ namespace Tessa
         }
 
         /// <summary>Adada çok seçenekli soru (cihaz adları). Seçilenin sırası; Vazgeç ya da 15 sn = -1.</summary>
-        async Task<int> AskChoiceAsync(string text, IList<string> options)
+        async Task<int> AskChoiceAsync(string text, IList<string> options, string dismiss = "Vazgeç")
         {
             await _askLock.WaitAsync();
             var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -154,13 +154,13 @@ namespace Tessa
                     b.Click += (s, e) => _askChoice?.TrySetResult(k);
                     AskMore.Children.Add(b);
                 }
-                AskOrigBtn.Content = $"Vazgeç ({left})";
+                AskOrigBtn.Content = $"{dismiss} ({left})";
                 AskBar.Visibility = Visibility.Visible;
                 timer.Tick += (s, e) =>
                 {
                     left--;
                     if (left <= 0) _askChoice?.TrySetResult(-1);
-                    else AskOrigBtn.Content = $"Vazgeç ({left})";
+                    else AskOrigBtn.Content = $"{dismiss} ({left})";
                 };
                 timer.Start();
                 return await _askChoice.Task;

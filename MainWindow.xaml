@@ -26,6 +26,10 @@
         <sys:Double x:Key="F11">11</sys:Double>
         <sys:Double x:Key="F12">12</sys:Double>
         <sys:Double x:Key="F13">13</sys:Double>
+        <!-- Kapalı adada ikincil öğeler (hava, pil, odak süresi; müzikte saat): saatin ~%80i -->
+        <sys:Double x:Key="FSec">10.5</sys:Double>
+        <sys:Double x:Key="FSecIcon">13</sys:Double>
+        <sys:Double x:Key="FSecBolt">9.5</sys:Double>
         <CornerRadius x:Key="RCard">20</CornerRadius>
         <CornerRadius x:Key="RBtn">14</CornerRadius>
         <CornerRadius x:Key="RBox">10</CornerRadius>
@@ -426,27 +430,31 @@
                         </Ellipse>
                         <TextBlock x:Name="DoneIcon" Text="&#xE73E;" FontFamily="{StaticResource Icons}" FontSize="{DynamicResource F12}"
                                    Foreground="{DynamicResource Accent}" Visibility="Collapsed" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                        <TextBlock x:Name="CompactStatus" FontSize="{DynamicResource F11}" Foreground="{DynamicResource Accent}" VerticalAlignment="Center"
-                                   MaxWidth="62" TextTrimming="CharacterEllipsis"/>
+                        <!-- İkincil öğe kuralı (hava, pil, odak süresi): FSec boyut (saatin ~%80'i) ve %70 opaklık. Bkz. Look.Apply -->
+                        <TextBlock x:Name="CompactStatus" FontSize="{DynamicResource FSec}" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"
+                                   VerticalAlignment="Center" Opacity="0.7" MaxWidth="62" TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
                     <!-- Hava (solda; medya modunda ve durum görünürken gizli) ve pil (hep sağda). Bkz. MainWindow.Weather.cs -->
-                    <StackPanel x:Name="WxMini" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center" Visibility="Collapsed">
-                        <TextBlock x:Name="WxMiniIcon" FontFamily="Segoe UI Symbol" FontSize="{DynamicResource F12}" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                        <TextBlock x:Name="WxMiniTemp" FontSize="{DynamicResource F12}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    <StackPanel x:Name="WxMini" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center" Visibility="Collapsed" Opacity="0.7">
+                        <TextBlock x:Name="WxMiniIcon" FontFamily="Segoe UI Symbol" FontSize="{DynamicResource FSec}" VerticalAlignment="Center" Margin="0,0,3,0"/>
+                        <TextBlock x:Name="WxMiniTemp" FontSize="{DynamicResource FSec}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                     </StackPanel>
-                    <StackPanel x:Name="BatMini" Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed">
-                        <TextBlock x:Name="BatMiniBolt" Text="&#xE945;" FontFamily="{StaticResource Icons}" FontSize="{DynamicResource F10}"
-                                   Foreground="{DynamicResource Accent}" VerticalAlignment="Center" Margin="0,0,2,0" Visibility="Collapsed"/>
-                        <TextBlock x:Name="BatMiniIcon" FontFamily="{StaticResource Icons}" FontSize="15" VerticalAlignment="Center" Margin="0,1,4,0"/>
-                        <TextBlock x:Name="BatMiniPct" FontSize="{DynamicResource F11}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    <StackPanel x:Name="BatMini" Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed" Opacity="0.7">
+                        <TextBlock x:Name="BatMiniBolt" Text="&#xE945;" FontFamily="{StaticResource Icons}" FontSize="{DynamicResource FSecBolt}"
+                                   Foreground="{DynamicResource Accent}" VerticalAlignment="Center" Margin="0,0,1,0" Visibility="Collapsed"/>
+                        <TextBlock x:Name="BatMiniIcon" FontFamily="{StaticResource Icons}" FontSize="{DynamicResource FSecIcon}" VerticalAlignment="Center" Margin="0,1,3,0"/>
+                        <TextBlock x:Name="BatMiniPct" FontSize="{DynamicResource FSec}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                     </StackPanel>
                     <!-- Saat ve çubuklar tüm genişliğe yayılır; medya modunda TranslateTransform ile kayarlar
-                         (saat sola + soluk, çubuklar ortaya). Bkz. MainWindow.xaml.cs SetMediaMode -->
+                         (saat sola + küçük (ClockScale, ikincil boyut) + soluk, çubuklar ortaya). Bkz. MainWindow.xaml.cs SetMediaMode -->
                     <TextBlock x:Name="CompactClock" Grid.ColumnSpan="3" FontWeight="SemiBold" FontSize="{DynamicResource F13}"
                                FontFamily="Segoe UI Variable Display, Segoe UI"
-                               VerticalAlignment="Center" HorizontalAlignment="Center">
+                               VerticalAlignment="Center" HorizontalAlignment="Center" RenderTransformOrigin="0,0.5">
                         <TextBlock.RenderTransform>
-                            <TranslateTransform x:Name="ClockShift"/>
+                            <TransformGroup>
+                                <ScaleTransform x:Name="ClockScale"/>
+                                <TranslateTransform x:Name="ClockShift"/>
+                            </TransformGroup>
                         </TextBlock.RenderTransform>
                     </TextBlock>
                     <StackPanel x:Name="Bars" Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Right"
@@ -455,6 +463,16 @@
                             <TranslateTransform x:Name="BarsShift"/>
                         </StackPanel.RenderTransform>
                     </StackPanel>
+                    <!-- Odak/mola sırasında alt kenarda ince ilerleme çubuğu. Bkz. MainWindow.Focus.cs -->
+                    <Grid x:Name="CompactProg" Grid.ColumnSpan="3" VerticalAlignment="Bottom" Height="2" Margin="8,0,8,3"
+                          Visibility="Collapsed" IsHitTestVisible="False">
+                        <Border Background="{DynamicResource BtnBg}" CornerRadius="1"/>
+                        <Border x:Name="CompactProgFill" Background="{DynamicResource Accent}" CornerRadius="1" RenderTransformOrigin="0,0.5">
+                            <Border.RenderTransform>
+                                <ScaleTransform x:Name="CompactProgScale" ScaleX="0"/>
+                            </Border.RenderTransform>
+                        </Border>
+                    </Grid>
                 </Grid>
 
                 <!-- Kısa duyuru ("Tessa açıldı", "Tessa açık", "2 dosya geldi"): ada büyür, ortada yazar. Bkz. MainWindow.Guard.cs Announce -->
@@ -860,82 +878,288 @@
                             </Grid>
                         </Grid>
 
-                        <!-- ===================== ZAMANLAYICI ===================== -->
+                        <!-- ===================== ZAMANLAYICI: solda Odak (2/3), sağda PC kapatma (1/3). Bkz. MainWindow.Focus.cs ===================== -->
                         <Grid x:Name="PageTimer" Visibility="Collapsed">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="5*"/>
+                                <ColumnDefinition Width="2*"/>
                                 <ColumnDefinition Width="10"/>
-                                <ColumnDefinition Width="6*"/>
+                                <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
+                            <Grid.Resources>
+                                <!-- Küçük çip (Serbest süre hazırları) -->
+                                <Style x:Key="MiniChip" TargetType="Button">
+                                    <Setter Property="FontSize" Value="{DynamicResource F11}"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
+                                    <Setter Property="Margin" Value="0,0,4,0"/>
+                                    <Setter Property="Cursor" Value="Hand"/>
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border x:Name="b" Background="{DynamicResource BtnBg}" CornerRadius="{DynamicResource RBtn}" Padding="9,3">
+                                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="b" Property="Background" Value="{DynamicResource BtnHover}"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                                <!-- Kapatma eylemi: simge + yazı, seçili = vurgu -->
+                                <Style x:Key="Seg" TargetType="RadioButton">
+                                    <Setter Property="Foreground" Value="{DynamicResource SubFg}"/>
+                                    <Setter Property="FontSize" Value="{DynamicResource F10}"/>
+                                    <Setter Property="Cursor" Value="Hand"/>
+                                    <Setter Property="Margin" Value="0,0,4,0"/>
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="RadioButton">
+                                                <Border x:Name="b" Background="{DynamicResource BtnBg}" CornerRadius="{DynamicResource RBox}" Padding="2,5">
+                                                    <StackPanel>
+                                                        <TextBlock Text="{TemplateBinding Tag}" FontFamily="{StaticResource Icons}" FontSize="14"
+                                                                   HorizontalAlignment="Center" Margin="0,0,0,3"/>
+                                                        <ContentPresenter HorizontalAlignment="Center">
+                                                            <ContentPresenter.Resources>
+                                                                <Style TargetType="TextBlock">
+                                                                    <Setter Property="TextWrapping" Value="Wrap"/>
+                                                                    <Setter Property="TextAlignment" Value="Center"/>
+                                                                </Style>
+                                                            </ContentPresenter.Resources>
+                                                        </ContentPresenter>
+                                                    </StackPanel>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="b" Property="Background" Value="{DynamicResource BtnHover}"/>
+                                                    </Trigger>
+                                                    <Trigger Property="IsChecked" Value="True">
+                                                        <Setter TargetName="b" Property="Background" Value="{DynamicResource AccentSoft}"/>
+                                                        <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </Grid.Resources>
 
-                            <Border Style="{StaticResource Card}">
-                                <StackPanel>
+                            <!-- ODAK -->
+                            <Border x:Name="FocusCard" Style="{StaticResource Card}">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+
+                                    <!-- Mod çipleri | seans noktaları, ses, tam ekran -->
                                     <DockPanel>
-                                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-                                            <Button Style="{StaticResource PillBtn}" Content="5 dk" Tag="0:5:0" Click="TimerPreset_Click" Margin="0,0,4,0"/>
-                                            <Button Style="{StaticResource PillBtn}" Content="10 dk" Tag="0:10:0" Click="TimerPreset_Click" Margin="0,0,4,0"/>
-                                            <Button Style="{StaticResource PillBtn}" Content="25 dk" Tag="0:25:0" Click="TimerPreset_Click" Margin="0"/>
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <StackPanel x:Name="FocusDots" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0"
+                                                        Background="Transparent" ToolTip="Biten odak seansları (4 odaktan sonra uzun mola)"/>
+                                            <Button x:Name="SoundBtn" Style="{StaticResource IconBtn}" Width="28" Height="28" FontSize="13" Margin="0,0,4,0"
+                                                    Content="&#xE8D6;" Click="SoundBtn_Click" ToolTip="Sesler" AutomationProperties.AutomationId="FocusSound"/>
+                                            <Button Style="{StaticResource IconBtn}" Width="28" Height="28" FontSize="13" Margin="0"
+                                                    Content="&#xE740;" Click="FocusFull_Click" ToolTip="Tam ekran sayaç (Esc ile kapanır)"
+                                                    AutomationProperties.AutomationId="FocusFull"/>
                                         </StackPanel>
-                                        <TextBlock Text="Sayaç" Style="{StaticResource Label}"/>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <RadioButton x:Name="ModePomo" Style="{StaticResource OptBtn}" GroupName="fmode" Tag="Pomo" Content="Pomodoro 25/5"
+                                                         Checked="FocusMode_Checked" AutomationProperties.AutomationId="ModePomo"/>
+                                            <RadioButton x:Name="ModeLong" Style="{StaticResource OptBtn}" GroupName="fmode" Tag="Long" Content="Uzun 50/10"
+                                                         Checked="FocusMode_Checked" AutomationProperties.AutomationId="ModeLong"/>
+                                            <RadioButton x:Name="ModeFree" Style="{StaticResource OptBtn}" GroupName="fmode" Tag="Free" Content="Serbest"
+                                                         Checked="FocusMode_Checked" AutomationProperties.AutomationId="ModeFree"/>
+                                        </StackPanel>
                                     </DockPanel>
-                                    <TextBlock x:Name="TimerText" Text="00:00" FontSize="28" FontWeight="SemiBold"
-                                               FontFamily="Segoe UI Variable Display, Segoe UI" Margin="0,6,0,10"/>
-                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-                                        <TextBox x:Name="TH" Style="{StaticResource Box}" Text="0"/><TextBlock Text="sa" Style="{StaticResource Unit}"/>
-                                        <TextBox x:Name="TM" Style="{StaticResource Box}" Text="15"/><TextBlock Text="dk" Style="{StaticResource Unit}"/>
-                                        <TextBox x:Name="TS" Style="{StaticResource Box}" Text="0"/><TextBlock Text="sn" Style="{StaticResource Unit}"/>
-                                    </StackPanel>
-                                    <StackPanel Orientation="Horizontal">
-                                        <Button Style="{StaticResource AccentBtn}" Content="Başlat" Click="TimerStart_Click"/>
-                                        <Button Style="{StaticResource PillBtn}" Content="Durdur" Click="TimerStop_Click"/>
-                                    </StackPanel>
-                                </StackPanel>
-                            </Border>
 
-                            <Border Grid.Column="2" Style="{StaticResource Card}">
-                                <StackPanel>
-                                    <DockPanel>
-                                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-                                            <Button Style="{StaticResource PillBtn}" Content="30 dk" Tag="0:30:0" Click="ShutdownPreset_Click" Margin="0,0,4,0"/>
-                                            <Button Style="{StaticResource PillBtn}" Content="1 sa" Tag="1:0:0" Click="ShutdownPreset_Click" Margin="0,0,4,0"/>
-                                            <Button Style="{StaticResource PillBtn}" Content="2 sa" Tag="2:0:0" Click="ShutdownPreset_Click" Margin="0"/>
-                                        </StackPanel>
-                                        <TextBlock Text="PC kapatma" Style="{StaticResource Label}"/>
-                                    </DockPanel>
-                                    <TextBlock x:Name="ShutdownText" Text="Planlı değil" FontSize="28" FontWeight="SemiBold"
-                                               FontFamily="Segoe UI Variable Display, Segoe UI" Margin="0,6,0,6"/>
+                                    <!-- Flip saat + ilerleme | evre, süre girişi, konu -->
+                                    <Grid Grid.Row="1" Margin="0,8,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition/>
+                                            <ColumnDefinition Width="14"/>
+                                            <ColumnDefinition Width="190"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Grid>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition/>
+                                                <RowDefinition Height="Auto"/>
+                                            </Grid.RowDefinitions>
+                                            <Viewbox x:Name="FlipHost" Stretch="Uniform" HorizontalAlignment="Center"/>
+                                            <Grid x:Name="FocusProg" Grid.Row="1" Height="5" Margin="4,8,4,0">
+                                                <Border Background="{DynamicResource BtnBg}" CornerRadius="2.5"/>
+                                                <Border x:Name="FocusProgFill" Background="{DynamicResource Accent}" CornerRadius="2.5"
+                                                        RenderTransformOrigin="0,0.5">
+                                                    <Border.RenderTransform>
+                                                        <ScaleTransform x:Name="FocusProgScale" ScaleX="0"/>
+                                                    </Border.RenderTransform>
+                                                </Border>
+                                            </Grid>
+                                        </Grid>
 
-                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                        <RadioButton x:Name="ModeIn" Content="Süre sonra" GroupName="sdmode" Style="{StaticResource OptBtn}" IsChecked="True" Checked="Mode_Checked"/>
-                                        <RadioButton x:Name="ModeAt" Content="Saatinde" GroupName="sdmode" Style="{StaticResource OptBtn}" Checked="Mode_Checked"/>
-                                    </StackPanel>
-
-                                    <Grid Margin="0,0,0,10">
-                                        <StackPanel x:Name="InPanel" Orientation="Horizontal">
-                                            <TextBox x:Name="SH" Style="{StaticResource Box}" Text="0"/><TextBlock Text="sa" Style="{StaticResource Unit}"/>
-                                            <TextBox x:Name="SM" Style="{StaticResource Box}" Text="45"/><TextBlock Text="dk" Style="{StaticResource Unit}"/>
-                                            <TextBox x:Name="SS" Style="{StaticResource Box}" Text="0"/><TextBlock Text="sn" Style="{StaticResource Unit}"/>
-                                        </StackPanel>
-                                        <StackPanel x:Name="AtPanel" Orientation="Horizontal" Visibility="Collapsed">
-                                            <TextBox x:Name="AH" Style="{StaticResource Box}"/><TextBlock Text=":" Style="{StaticResource Unit}" Margin="0,0,4,0"/>
-                                            <TextBox x:Name="AM" Style="{StaticResource Box}"/><TextBlock Text=":" Style="{StaticResource Unit}" Margin="0,0,4,0"/>
-                                            <TextBox x:Name="AS" Style="{StaticResource Box}" Text="00"/>
-                                            <TextBlock Text="(geçtiyse yarın)" Style="{StaticResource Unit}" Margin="6,0,0,0"/>
+                                        <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                            <TextBlock x:Name="FocusPhase" FontSize="{DynamicResource F13}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock x:Name="FocusNext" FontSize="{DynamicResource F11}" Foreground="{DynamicResource SubFg}"
+                                                       TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
+                                            <!-- Serbest: süre girişi ve hazırlar -->
+                                            <StackPanel x:Name="FreeInput" Visibility="Collapsed">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBox x:Name="FH" Style="{StaticResource Box}" Text="0" AutomationProperties.AutomationId="FreeH"/>
+                                                    <TextBlock Text="sa" Style="{StaticResource Unit}"/>
+                                                    <TextBox x:Name="FM" Style="{StaticResource Box}" Text="15" AutomationProperties.AutomationId="FreeM"/>
+                                                    <TextBlock Text="dk" Style="{StaticResource Unit}"/>
+                                                </StackPanel>
+                                                <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
+                                                    <Button Style="{StaticResource MiniChip}" Content="5 dk" Tag="5" Click="FreePreset_Click"/>
+                                                    <Button Style="{StaticResource MiniChip}" Content="10 dk" Tag="10" Click="FreePreset_Click"/>
+                                                    <Button Style="{StaticResource MiniChip}" Content="25 dk" Tag="25" Click="FreePreset_Click"/>
+                                                    <Button Style="{StaticResource MiniChip}" Content="45 dk" Tag="45" Click="FreePreset_Click"/>
+                                                </StackPanel>
+                                            </StackPanel>
+                                            <Grid Margin="0,8,0,0">
+                                                <TextBox x:Name="TaskBox" Style="{StaticResource Box}" Width="Auto" TextAlignment="Left" Margin="0"
+                                                         MaxLength="80" TextChanged="TaskBox_TextChanged" AutomationProperties.AutomationId="TaskBox"
+                                                         ToolTip="İsteğe bağlı. Açık adada ve tam ekran sayaçta görünür."/>
+                                                <TextBlock x:Name="TaskHint" Text="Neye çalışıyorsun?" IsHitTestVisible="False" VerticalAlignment="Center"
+                                                           Margin="9,0,0,0" Foreground="{DynamicResource SubFg}" Opacity="0.8"/>
+                                            </Grid>
                                         </StackPanel>
                                     </Grid>
 
-                                    <DockPanel>
-                                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-                                            <Button Style="{StaticResource AccentBtn}" Content="Planla" Click="ShutdownStart_Click" Margin="0,0,4,0"/>
-                                            <Button Style="{StaticResource PillBtn}" Content="İptal" Click="ShutdownCancel_Click" Margin="0"/>
+                                    <!-- Başlat / Sıfırla / Atla | bugünün özeti -->
+                                    <DockPanel Grid.Row="2">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Button x:Name="FocusStartBtn" Style="{StaticResource AccentBtn}" Content="Başlat" Click="FocusStart_Click"
+                                                    MinWidth="78" AutomationProperties.AutomationId="FocusStart"/>
+                                            <Button Style="{StaticResource PillBtn}" Content="Sıfırla" Click="FocusReset_Click"
+                                                    ToolTip="Odağın başına döner. Dururken tekrar basınca seans noktaları da sıfırlanır."
+                                                    AutomationProperties.AutomationId="FocusReset"/>
+                                            <Button x:Name="FocusSkipBtn" Style="{StaticResource PillBtn}" Content="Atla" Click="FocusSkip_Click"
+                                                    AutomationProperties.AutomationId="FocusSkip"/>
                                         </StackPanel>
-                                        <StackPanel Orientation="Horizontal">
-                                            <RadioButton x:Name="ActOff" Content="Kapat" GroupName="sdact" Style="{StaticResource OptBtn}" IsChecked="True"/>
-                                            <RadioButton x:Name="ActRestart" Content="Yeniden başlat" GroupName="sdact" Style="{StaticResource OptBtn}"/>
-                                            <RadioButton x:Name="ActSleep" Content="Uyku" GroupName="sdact" Style="{StaticResource OptBtn}"/>
-                                        </StackPanel>
+                                        <Button x:Name="FocusSummaryBtn" Style="{StaticResource FlatRow}" HorizontalAlignment="Right" Click="FocusSummary_Click"
+                                                ToolTip="Son 7 gün" AutomationProperties.AutomationId="FocusSummary" Padding="0">
+                                            <StackPanel Orientation="Horizontal" Margin="6,0,6,0">
+                                                <TextBlock x:Name="FocusToday" FontSize="{DynamicResource F11}" Foreground="{DynamicResource SubFg}"
+                                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                                <StackPanel x:Name="FocusMini" Orientation="Horizontal" VerticalAlignment="Bottom" Height="16" Margin="8,0,0,0"/>
+                                            </StackPanel>
+                                        </Button>
                                     </DockPanel>
+                                </Grid>
+                            </Border>
+
+                            <!-- Sesler -->
+                            <Popup x:Name="SoundPop" PlacementTarget="{Binding ElementName=SoundBtn}" Placement="Bottom" VerticalOffset="6"
+                                   StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
+                                <Border Background="{DynamicResource IslandBg}" CornerRadius="{DynamicResource RCard}" Width="250">
+                                <Border Background="{DynamicResource IslandBg}" CornerRadius="{DynamicResource RCard}">
+                                <Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
+                                        CornerRadius="{DynamicResource RCard}" Padding="14,12">
+                                    <StackPanel>
+                                        <CheckBox x:Name="BeepCheck" Style="{StaticResource Toggle}" Click="FocusSound_Click" AutomationProperties.AutomationId="BeepCheck">
+                                            <TextBlock Text="Bipler (başlangıç, bitiş, son 10 sn)" TextWrapping="Wrap"/>
+                                        </CheckBox>
+                                        <CheckBox x:Name="TickCheck" Style="{StaticResource Toggle}" Click="FocusSound_Click" Margin="0,8,0,0"
+                                                  AutomationProperties.AutomationId="TickCheck">
+                                            <TextBlock Text="Tik sesi (odakta)" TextWrapping="Wrap"/>
+                                        </CheckBox>
+                                        <TextBlock Text="Arka plan sesi (odakta)" Style="{StaticResource Label}" FontSize="{DynamicResource F11}" Margin="0,12,0,6"/>
+                                        <UniformGrid Columns="2">
+                                            <RadioButton x:Name="BgOff" Style="{StaticResource OptBtn}" GroupName="fbg" Tag="Off" Content="Kapalı" Checked="FocusBg_Checked" Margin="0,0,4,4"/>
+                                            <RadioButton x:Name="BgRain" Style="{StaticResource OptBtn}" GroupName="fbg" Tag="Rain" Content="Yağmur" Checked="FocusBg_Checked" Margin="0,0,4,4"/>
+                                            <RadioButton x:Name="BgWhite" Style="{StaticResource OptBtn}" GroupName="fbg" Tag="White" Content="Beyaz gürültü" Checked="FocusBg_Checked" Margin="0,0,4,4"/>
+                                            <RadioButton x:Name="BgBrown" Style="{StaticResource OptBtn}" GroupName="fbg" Tag="Brown" Content="Kahverengi" Checked="FocusBg_Checked" Margin="0,0,4,4"
+                                                         ToolTip="Kahverengi gürültü: daha derin, uğultulu"/>
+                                        </UniformGrid>
+                                        <DockPanel Margin="0,8,0,0">
+                                            <TextBlock DockPanel.Dock="Left" Text="&#xE767;" FontFamily="{StaticResource Icons}" FontSize="13"
+                                                       Foreground="{DynamicResource SubFg}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                            <TextBlock x:Name="BgVolText" DockPanel.Dock="Right" Width="34" TextAlignment="Right" FontSize="{DynamicResource F11}"
+                                                       Foreground="{DynamicResource SubFg}" VerticalAlignment="Center"/>
+                                            <Slider x:Name="BgVol" Style="{StaticResource VolSlider}" VerticalAlignment="Center" ValueChanged="BgVol_Changed"
+                                                    ToolTip="Arka plan sesinin seviyesi (sistem sesinden ayrı)"/>
+                                        </DockPanel>
+                                        <TextBlock Text="Seçince birkaç saniye örnek çalar." FontSize="{DynamicResource F10}" Foreground="{DynamicResource SubFg}"
+                                                   TextWrapping="Wrap" Margin="0,6,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                                </Border>
+                                </Border>
+                            </Popup>
+
+                            <!-- Son 7 gün -->
+                            <Popup x:Name="StatPop" PlacementTarget="{Binding ElementName=FocusSummaryBtn}" Placement="Bottom" VerticalOffset="6"
+                                   StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
+                                <Border Background="{DynamicResource IslandBg}" CornerRadius="{DynamicResource RCard}">
+                                <Border Background="{DynamicResource IslandBg}" CornerRadius="{DynamicResource RCard}">
+                                <Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
+                                        CornerRadius="{DynamicResource RCard}" Padding="16,12">
+                                    <StackPanel x:Name="StatBody"/>
+                                </Border>
+                                </Border>
+                                </Border>
+                            </Popup>
+
+                            <!-- PC KAPATMA -->
+                            <Border x:Name="SdCard" Grid.Column="2" Style="{StaticResource Card}" SizeChanged="SdCard_SizeChanged">
+                                <Viewbox Stretch="Uniform" StretchDirection="DownOnly" VerticalAlignment="Top">
+                                <StackPanel
+                                            x:Name="SdBody">
+                                    <TextBlock Text="PC kapatma" Style="{StaticResource Label}"/>
+                                    <UniformGrid Columns="3" Margin="0,8,-4,0">
+                                        <RadioButton x:Name="ActOff" Style="{StaticResource Seg}" GroupName="sdact" Tag="&#xE7E8;" Content="Kapat" IsChecked="True"
+                                                     AutomationProperties.AutomationId="SdOff"/>
+                                        <RadioButton x:Name="ActRestart" Style="{StaticResource Seg}" GroupName="sdact" Tag="&#xE72C;" Content="Yeniden başlat"
+                                                     AutomationProperties.AutomationId="SdRestart"/>
+                                        <RadioButton x:Name="ActSleep" Style="{StaticResource Seg}" GroupName="sdact" Tag="&#xE708;" Content="Uyku"
+                                                     AutomationProperties.AutomationId="SdSleep"/>
+                                    </UniformGrid>
+
+                                    <!-- Planlanmamış: süre çipleri -->
+                                    <StackPanel x:Name="SdPlan" Margin="0,10,0,0">
+                                        <UniformGrid Columns="3" Margin="0,0,-4,0">
+                                            <Button Style="{StaticResource PillBtn}" Content="30 dk" Tag="30" Click="ShutdownPreset_Click" Margin="0,0,4,4" AutomationProperties.AutomationId="Sd30"/>
+                                            <Button Style="{StaticResource PillBtn}" Content="1 sa" Tag="60" Click="ShutdownPreset_Click" Margin="0,0,4,4"/>
+                                            <Button Style="{StaticResource PillBtn}" Content="2 sa" Tag="120" Click="ShutdownPreset_Click" Margin="0,0,4,4"/>
+                                        </UniformGrid>
+                                        <UniformGrid Columns="2" Margin="0,0,-4,0">
+                                            <Button x:Name="SdCustomChip" Style="{StaticResource PillBtn}" Content="Özel" Tag="in" Click="SdMode_Click" ToolTip="Kaç saat/dakika sonra"
+                                                         Margin="0,0,4,4" AutomationProperties.AutomationId="SdCustom"/>
+                                            <Button x:Name="SdAtChip" Style="{StaticResource PillBtn}" Content="Saatinde" Tag="at" Click="SdMode_Click" ToolTip="Belirli bir saatte (geçtiyse yarın)"
+                                                         Margin="0,0,4,4" AutomationProperties.AutomationId="SdAt"/>
+                                        </UniformGrid>
+                                        <DockPanel x:Name="SdInput" Margin="0,4,0,0" Visibility="Collapsed">
+                                            <Button DockPanel.Dock="Right" Style="{StaticResource AccentBtn}" Content="Planla" Click="ShutdownStart_Click" Margin="4,0,0,0"
+                                                    AutomationProperties.AutomationId="SdGo"/>
+                                            <StackPanel x:Name="SdInPanel" Orientation="Horizontal">
+                                                <TextBox x:Name="SH" Style="{StaticResource Box}" Text="0" Width="36" AutomationProperties.AutomationId="SdH"/><TextBlock Text="sa" Style="{StaticResource Unit}" Margin="0,0,6,0"/>
+                                                <TextBox x:Name="SM" Style="{StaticResource Box}" Text="45" Width="36" AutomationProperties.AutomationId="SdM"/><TextBlock Text="dk" Style="{StaticResource Unit}" Margin="0"/>
+                                            </StackPanel>
+                                            <StackPanel x:Name="SdAtPanel" Orientation="Horizontal" Visibility="Collapsed" ToolTip="Saat geçtiyse yarın">
+                                                <TextBox x:Name="AH" Style="{StaticResource Box}" Width="36"/><TextBlock Text=":" Style="{StaticResource Unit}" Margin="0,0,4,0"/>
+                                                <TextBox x:Name="AM" Style="{StaticResource Box}" Width="36"/>
+                                            </StackPanel>
+                                        </DockPanel>
+                                        <TextBlock x:Name="SdError" FontSize="{DynamicResource F11}" Foreground="IndianRed" Margin="0,4,0,0" Visibility="Collapsed"/>
+                                    </StackPanel>
+
+                                    <!-- Planlandı: kalan süre ve İptal -->
+                                    <StackPanel x:Name="SdStatus" Margin="0,10,0,0" Visibility="Collapsed">
+                                        <TextBlock x:Name="ShutdownText" FontSize="30" FontWeight="SemiBold" FontFamily="Segoe UI Variable Display, Segoe UI"
+                                                   AutomationProperties.AutomationId="SdLeft"/>
+                                        <TextBlock x:Name="SdWhen" FontSize="{DynamicResource F11}" Foreground="{DynamicResource SubFg}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Button Style="{StaticResource PillBtn}" Content="İptal" Click="ShutdownCancel_Click" Margin="0,0,4,0"
+                                                    AutomationProperties.AutomationId="SdCancel"/>
+                                            <Button Style="{StaticResource PillBtn}" Content="+10 dk" Click="SdPostpone_Click" Margin="0"
+                                                    ToolTip="10 dakika ertele"/>
+                                        </StackPanel>
+                                    </StackPanel>
                                 </StackPanel>
+                                </Viewbox>
                             </Border>
                         </Grid>
 
@@ -1258,6 +1482,35 @@
                                             <StackPanel x:Name="WxResults" Margin="0,4,0,0"/>
                                             <TextBlock x:Name="WxSetStatus" Style="{StaticResource Sub}" TextWrapping="Wrap" Visibility="Collapsed"/>
                                         </StackPanel>
+
+                                        <!-- Odak (Zamanlayıcı sekmesi) -->
+                                        <TextBlock Text="Odak" Style="{StaticResource Head}" Margin="0,14,0,0"/>
+                                        <TextBlock Text="Pomodoro: odak / mola (dk)" Style="{StaticResource Sub}" Margin="0,8,0,4"/>
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBox x:Name="SetPomoF" Style="{StaticResource Box}" Tag="PomoFocus" TextChanged="FocusSet_Changed" AutomationProperties.AutomationId="SetPomoF"/>
+                                            <TextBlock Text="/" Style="{StaticResource Unit}" Margin="0,0,4,0"/>
+                                            <TextBox x:Name="SetPomoB" Style="{StaticResource Box}" Tag="PomoBreak" TextChanged="FocusSet_Changed"/>
+                                        </StackPanel>
+                                        <TextBlock Text="Uzun: odak / mola (dk)" Style="{StaticResource Sub}" Margin="0,8,0,4"/>
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBox x:Name="SetLongF" Style="{StaticResource Box}" Tag="LongFocus" TextChanged="FocusSet_Changed"/>
+                                            <TextBlock Text="/" Style="{StaticResource Unit}" Margin="0,0,4,0"/>
+                                            <TextBox x:Name="SetLongB" Style="{StaticResource Box}" Tag="LongBreak" TextChanged="FocusSet_Changed"/>
+                                        </StackPanel>
+                                        <TextBlock Text="4 odaktan sonra uzun mola (dk)" Style="{StaticResource Sub}" Margin="0,8,0,4"/>
+                                        <TextBox x:Name="SetRest" Style="{StaticResource Box}" Tag="LongRest" TextChanged="FocusSet_Changed" HorizontalAlignment="Left"/>
+                                        <CheckBox x:Name="FocusAutoCheck" Style="{StaticResource Toggle}" Margin="0,10,0,0" Click="FocusAuto_Click"
+                                                  AutomationProperties.AutomationId="FocusAutoCheck">
+                                            <TextBlock Text="Mola bitince odak kendiliğinden başlasın" TextWrapping="Wrap"/>
+                                        </CheckBox>
+                                        <TextBlock Text="Tam ekran sayaç" Style="{StaticResource Sub}"/>
+                                        <WrapPanel>
+                                            <RadioButton x:Name="FullDark" Style="{StaticResource Opt}" GroupName="fullstyle" Tag="FlipDark" Content="Flip koyu" Checked="FullStyle_Checked"/>
+                                            <RadioButton x:Name="FullLight" Style="{StaticResource Opt}" GroupName="fullstyle" Tag="FlipLight" Content="Flip açık" Checked="FullStyle_Checked"/>
+                                            <RadioButton x:Name="FullMin" Style="{StaticResource Opt}" GroupName="fullstyle" Tag="Minimal" Content="Minimal" Checked="FullStyle_Checked"/>
+                                        </WrapPanel>
+                                        <TextBlock Text="Tam ekran sayacın ekranı" Style="{StaticResource Sub}" Margin="0,6,0,4"/>
+                                        <WrapPanel x:Name="FullScreens"/>
 
                                         <!-- Takvim -->
                                         <TextBlock Text="Takvim" Style="{StaticResource Head}" Margin="0,14,0,0"/>

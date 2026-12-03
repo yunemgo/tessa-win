@@ -311,6 +311,8 @@ namespace Tessa
         public static int Ms(int ms) => (int)Math.Round(ms * AnimScale);
 
         public static double IslandOpenR = 28, IslandClosedR = 16;
+        /// <summary>İkincil boyutun saate oranı (FSec / F13); müzikte saat bu kadar küçülür.</summary>
+        public static double SecRatio = 0.8;
 
         public static void Apply(ResourceDictionary r, string corners, string font, string anim)
         {
@@ -329,6 +331,12 @@ namespace Tessa
 
             int d = font == "Small" ? -1 : font == "Large" ? 1 : 0;
             for (int s = 9; s <= 13; s++) r["F" + s] = (double)(s + d);
+            // Kapalı ada ikincil öğeleri: saatin (F13) ~%80'i, yarım piksele yuvarlı
+            double sec = Math.Round((13 + d) * 0.8 * 2) / 2;
+            SecRatio = sec / (13 + d);
+            r["FSec"] = sec;
+            r["FSecIcon"] = Math.Round(sec * 1.25);   // pil simgesi: gövdesi yazı yüksekliğine yakın
+            r["FSecBolt"] = sec * 0.9;
 
             AnimScale = anim == "Fast" ? 0.55 : anim == "Off" ? 0 : 1;
         }

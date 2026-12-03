@@ -92,6 +92,28 @@ namespace Tessa
         public double? WeatherRevLon { get; set; }
         public string WeatherRevName { get; set; }
 
+        // Odak (Zamanlayıcı sekmesi). Süreler dakika.
+        public string FocusMode { get; set; } = "Pomo"; // Pomo, Long, Free
+        public int PomoFocus { get; set; } = 25;
+        public int PomoBreak { get; set; } = 5;
+        public int LongFocus { get; set; } = 50;
+        public int LongBreak { get; set; } = 10;
+        /// <summary>4 odaktan sonraki uzun mola.</summary>
+        public int LongRest { get; set; } = 15;
+        public bool FocusAutoStart { get; set; } = false;
+        public int FreeHours { get; set; } = 0;
+        public int FreeMinutes { get; set; } = 15;
+        public string FocusTask { get; set; } = "";
+        public bool FocusBeeps { get; set; } = true;
+        public bool FocusTick { get; set; } = false;
+        /// <summary>Arka plan sesi: Off, Rain, White, Brown.</summary>
+        public string FocusBg { get; set; } = "Off";
+        public int FocusBgVol { get; set; } = 40;
+        /// <summary>Tam ekran sayaç: FlipDark, FlipLight, Minimal.</summary>
+        public string FocusFullStyle { get; set; } = "FlipDark";
+        /// <summary>Tam ekran sayacın monitörü (Screen.DeviceName). Boş = adanın ekranı.</summary>
+        public string FocusScreen { get; set; } = "";
+
         /// <summary>Sihirbaz kendiliğinden açılsın mı (Ayarlar'daki buton bunu sormaz).</summary>
         [System.Text.Json.Serialization.JsonIgnore]
         public bool NeedsWizard => !WizardDone && Devices.Count == 0;

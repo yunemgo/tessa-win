@@ -109,6 +109,7 @@ namespace Tessa
                 _settings.ThemeMode = FindBase(_settings.Theme).IsLight ? "Light" : "Dark";
             _shown = ResolveTheme(out _readIssue);
             _shown.Apply(Resources);
+            _full?.ApplyColors(_shown);
             Look.Apply(Resources, _settings.Corners, _settings.FontScale, _settings.AnimSpeed);
             Island.CornerRadius = _expanded ? new CornerRadius(0, 0, Look.IslandOpenR, Look.IslandOpenR)
                                             : new CornerRadius(0, 0, Look.IslandClosedR, Look.IslandClosedR);
