@@ -1053,12 +1053,44 @@
 
                             <!-- Sesler -->
                             <Popup x:Name="SoundPop" PlacementTarget="{Binding ElementName=SoundBtn}" Placement="Bottom" VerticalOffset="6"
-                                   StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
-                                <Border Background="{DynamicResource IslandBg}" CornerRadius="{DynamicResource RCard}" Width="250">
+                                   StaysOpen="True" AllowsTransparency="True" PopupAnimation="Fade" Closed="SoundPop_Closed">
+                                <Border Background="{DynamicResource IslandBg}" CornerRadius="{DynamicResource RCard}" Width="300">
                                 <Border Background="{DynamicResource IslandBg}" CornerRadius="{DynamicResource RCard}">
                                 <Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
-                                        CornerRadius="{DynamicResource RCard}" Padding="14,12">
+                                        CornerRadius="{DynamicResource RCard}" Padding="14,12" KeyDown="SoundPop_KeyDown">
                                     <StackPanel>
+                                        <StackPanel.Resources>
+                                            <!-- Tek seçim için küçük yuvarlak -->
+                                            <Style x:Key="Dot" TargetType="RadioButton">
+                                                <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
+                                                <Setter Property="FontSize" Value="{DynamicResource F12}"/>
+                                                <Setter Property="Cursor" Value="Hand"/>
+                                                <Setter Property="GroupName" Value="fbg"/>
+                                                <Setter Property="VerticalAlignment" Value="Center"/>
+                                                <Setter Property="Template">
+                                                    <Setter.Value>
+                                                        <ControlTemplate TargetType="RadioButton">
+                                                            <StackPanel Orientation="Horizontal" Background="Transparent">
+                                                                <Grid Width="16" Height="16" VerticalAlignment="Center">
+                                                                    <Ellipse x:Name="ring" Stroke="{DynamicResource SubFg}" StrokeThickness="1.5"/>
+                                                                    <Ellipse x:Name="dot" Width="8" Height="8" Fill="{DynamicResource Accent}" Visibility="Collapsed"/>
+                                                                </Grid>
+                                                                <ContentPresenter VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                                            </StackPanel>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsChecked" Value="True">
+                                                                    <Setter TargetName="dot" Property="Visibility" Value="Visible"/>
+                                                                    <Setter TargetName="ring" Property="Stroke" Value="{DynamicResource Accent}"/>
+                                                                </Trigger>
+                                                                <Trigger Property="IsEnabled" Value="False">
+                                                                    <Setter Property="Opacity" Value="0.35"/>
+                                                                </Trigger>
+                                                            </ControlTemplate.Triggers>
+                                                        </ControlTemplate>
+                                                    </Setter.Value>
+                                                </Setter>
+                                            </Style>
+                                        </StackPanel.Resources>
                                         <CheckBox x:Name="BeepCheck" Style="{StaticResource Toggle}" Click="FocusSound_Click" AutomationProperties.AutomationId="BeepCheck">
                                             <TextBlock Text="Bipler (başlangıç, bitiş, son 10 sn)" TextWrapping="Wrap"/>
                                         </CheckBox>
@@ -1066,24 +1098,26 @@
                                                   AutomationProperties.AutomationId="TickCheck">
                                             <TextBlock Text="Tik sesi (odakta)" TextWrapping="Wrap"/>
                                         </CheckBox>
-                                        <TextBlock Text="Arka plan sesi (odakta)" Style="{StaticResource Label}" FontSize="{DynamicResource F11}" Margin="0,12,0,6"/>
-                                        <UniformGrid Columns="2">
-                                            <RadioButton x:Name="BgOff" Style="{StaticResource OptBtn}" GroupName="fbg" Tag="Off" Content="Kapalı" Checked="FocusBg_Checked" Margin="0,0,4,4"/>
-                                            <RadioButton x:Name="BgRain" Style="{StaticResource OptBtn}" GroupName="fbg" Tag="Rain" Content="Yağmur" Checked="FocusBg_Checked" Margin="0,0,4,4"/>
-                                            <RadioButton x:Name="BgWhite" Style="{StaticResource OptBtn}" GroupName="fbg" Tag="White" Content="Beyaz gürültü" Checked="FocusBg_Checked" Margin="0,0,4,4"/>
-                                            <RadioButton x:Name="BgBrown" Style="{StaticResource OptBtn}" GroupName="fbg" Tag="Brown" Content="Kahverengi" Checked="FocusBg_Checked" Margin="0,0,4,4"
-                                                         ToolTip="Kahverengi gürültü: daha derin, uğultulu"/>
-                                        </UniformGrid>
+                                        <TextBlock Text="Arka plan sesi (odakta)" Style="{StaticResource Label}" FontSize="{DynamicResource F11}" Margin="0,14,0,6"/>
+                                        <Border Padding="6,7" Margin="0,0,0,4">
+                                            <RadioButton x:Name="BgOff" Style="{StaticResource Dot}" Tag="Off" Content="Kapalı" Checked="FocusBg_Checked"
+                                                         AutomationProperties.AutomationId="BgOff"/>
+                                        </Border>
+                                        <StackPanel x:Name="SlotList"/>
                                         <DockPanel Margin="0,8,0,0">
                                             <TextBlock DockPanel.Dock="Left" Text="&#xE767;" FontFamily="{StaticResource Icons}" FontSize="13"
                                                        Foreground="{DynamicResource SubFg}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                             <TextBlock x:Name="BgVolText" DockPanel.Dock="Right" Width="34" TextAlignment="Right" FontSize="{DynamicResource F11}"
                                                        Foreground="{DynamicResource SubFg}" VerticalAlignment="Center"/>
                                             <Slider x:Name="BgVol" Style="{StaticResource VolSlider}" VerticalAlignment="Center" ValueChanged="BgVol_Changed"
-                                                    ToolTip="Arka plan sesinin seviyesi (sistem sesinden ayrı)"/>
+                                                    ToolTip="Arka plan sesinin seviyesi (Windows ses seviyesinden ayrı)" AutomationProperties.AutomationId="BgVol"/>
                                         </DockPanel>
-                                        <TextBlock Text="Seçince birkaç saniye örnek çalar." FontSize="{DynamicResource F10}" Foreground="{DynamicResource SubFg}"
-                                                   TextWrapping="Wrap" Margin="0,6,0,0"/>
+                                        <CheckBox x:Name="BgBreakCheck" Style="{StaticResource Toggle}" Checked="BgBreak_Click" Unchecked="BgBreak_Click" Margin="0,10,0,0"
+                                                  AutomationProperties.AutomationId="BgBreakCheck">
+                                            <TextBlock Text="Molada da çalsın" TextWrapping="Wrap"/>
+                                        </CheckBox>
+                                        <TextBlock Text="mp3, m4a, wav, ogg. Dosyayı bir satırın üstüne sürükleyip de bırakabilirsin."
+                                                   FontSize="{DynamicResource F10}" Foreground="{DynamicResource SubFg}" TextWrapping="Wrap" Margin="0,8,0,0"/>
                                     </StackPanel>
                                 </Border>
                                 </Border>

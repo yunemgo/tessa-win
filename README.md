@@ -16,7 +16,7 @@ Windows'ta ekranın üst ortasında duran küçük bir "ada": dosya rafı, takvi
 - **Raf:** Dosyaları adaya bırakıp sonra kullanmak üzere bekletme.
 - **Takvim:** Yaklaşan etkinlikler adada.
 - **Medya:** Çalan şarkıyı görme, oynat/duraklat/ileri/geri, ses çıkışını seçme.
-- **Zamanlayıcılar.**
+- **Odak ve zamanlayıcılar:** Pomodoro/uzun/serbest odak sayacı, tam ekran sayaç, PC kapatma. Kendi seslerini ekleyebilirsin (mp3, m4a, wav). Ücretsiz telifsiz sesler için Pixabay veya YouTube Ses Kitaplığı'na bakabilirsin.
 - **Hızlı ayarlar:** Wi-Fi, Bluetooth, pil, parlaklık.
 - **Temalar.**
 

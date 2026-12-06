@@ -33,7 +33,6 @@ namespace Tessa
         DateTime _fAccrue;
         bool _fLoading;
         readonly DispatcherTimer _fTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
-        readonly DispatcherTimer _previewEnd = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
         FocusStats _stats;
         readonly FocusAudio _audio = new FocusAudio();
         FlipClock _flip;
@@ -82,16 +81,15 @@ namespace Tessa
 
             BeepCheck.IsChecked = _settings.FocusBeeps;
             TickCheck.IsChecked = _settings.FocusTick;
-            (_settings.FocusBg switch { "Rain" => BgRain, "White" => BgWhite, "Brown" => BgBrown, _ => BgOff }).IsChecked = true;
             BgVol.Value = _settings.FocusBgVol;
             BgVolText.Text = _settings.FocusBgVol + "%";
+            InitSounds();
 
             UpdateModeLabels();
             (_settings.FocusMode switch { "Long" => ModeLong, "Free" => ModeFree, _ => ModePomo }).IsChecked = true;
             SetPhase(FPhase.Focus, run: false);
 
             _fTimer.Tick += (s, e) => FocusTick();
-            _previewEnd.Tick += (s, e) => { _previewEnd.Stop(); UpdateBgAudio(); };
             Closed += (s, e) => { if (_fRun) AccrueNow(); _stats.Save(); _audio.Stop(); _full?.Close(); };
             _fLoading = false;
 
@@ -124,7 +122,7 @@ namespace Tessa
             _fStarted = false;
             _fTimer.Stop();
             if (run) { _fStarted = true; Resume(); StartSound(); }
-            UpdateBgAudio();
+            UpdateBgAudio(keep: false); // yeni evre: susarsa sonraki seans baştan
             RenderFocus(animate: true);
         }
 
@@ -510,7 +508,7 @@ namespace Tessa
             if (_fLoading || _settings == null) return;
             _settings.FocusBg = (string)((FrameworkElement)s).Tag;
             _settings.Save();
-            Preview();
+            UpdateBgAudio(keep: false);
         }
 
         void BgVol_Changed(object s, RoutedPropertyChangedEventArgs<double> e)
@@ -520,24 +518,7 @@ namespace Tessa
             if (_fLoading || _settings == null) return;
             _settings.FocusBgVol = (int)Math.Round(BgVol.Value);
             _settings.Save();
-            Preview();
-        }
-
-        /// <summary>Odak sürmüyorsa seçilen arka plan sesi 4 sn örnek çalar.</summary>
-        void Preview()
-        {
-            if (!(_fRun && _fPhase == FPhase.Focus))
-            {
-                _previewEnd.Stop();
-                _previewEnd.Start();
-            }
-            UpdateBgAudio();
-        }
-
-        void UpdateBgAudio()
-        {
-            bool on = (_fRun && _fPhase == FPhase.Focus) || _previewEnd.IsEnabled;
-            _audio.SetBackground(on ? _settings.FocusBg : "Off", _settings.FocusBgVol);
+            _audio.SetVolume(_settings.FocusBgVol);
         }
 
         // ---------------- Tam ekran sayaç ----------------

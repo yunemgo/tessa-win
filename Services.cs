@@ -106,8 +106,25 @@ namespace Tessa
         public string FocusTask { get; set; } = "";
         public bool FocusBeeps { get; set; } = true;
         public bool FocusTick { get; set; } = false;
-        /// <summary>Arka plan sesi: Off, Rain, White, Brown.</summary>
+        /// <summary>Arka plan sesi: Off ya da S1/S2/S3 (kullanıcının ses slotu). v28'in Rain/White/Brown değerleri Off sayılır.</summary>
         public string FocusBg { get; set; } = "Off";
+        /// <summary>Kullanıcının 3 ses slotu. File = sounds klasöründeki kopyanın adı (boş = slot boş).</summary>
+        public List<SoundSlot> FocusSlots { get; set; } = new List<SoundSlot>();
+        /// <summary>Arka plan sesi molada da çalsın.</summary>
+        public bool FocusBgBreak { get; set; } = false;
+        /// <summary>Kullanıcı seslerinin kopyalandığı klasör.</summary>
+        public static string SoundsDir => Path.Combine(Dir, "sounds");
+
+        /// <summary>Slot sayısını 3'e tamamlar, geçersiz seçimi Kapalı yapar.</summary>
+        void FixFocusSounds()
+        {
+            FocusSlots ??= new List<SoundSlot>();
+            while (FocusSlots.Count < 3) FocusSlots.Add(new SoundSlot());
+            if (FocusSlots.Count > 3) FocusSlots.RemoveRange(3, FocusSlots.Count - 3);
+            for (int i = 0; i < 3; i++) FocusSlots[i] ??= new SoundSlot();
+            int sel = FocusBg is "S1" or "S2" or "S3" ? FocusBg[1] - '1' : -1;
+            if (sel < 0 || string.IsNullOrEmpty(FocusSlots[sel].File)) FocusBg = "Off";
+        }
         public int FocusBgVol { get; set; } = 40;
         /// <summary>Tam ekran sayaç: FlipDark, FlipLight, Minimal.</summary>
         public string FocusFullStyle { get; set; } = "FlipDark";
@@ -147,11 +164,14 @@ namespace Tessa
                     if (string.IsNullOrWhiteSpace(st.InboxPath)) st.InboxPath = DefaultInbox;
                     if (st.SyncRoot.EndsWith("\\Yuzey", StringComparison.OrdinalIgnoreCase))
                         st.SyncRoot = st.SyncRoot.Substring(0, st.SyncRoot.Length - 5) + "Tessa";
+                    st.FixFocusSounds();
                     return st;
                 }
             }
             catch { }
-            return new Settings();
+            var fresh = new Settings();
+            fresh.FixFocusSounds();
+            return fresh;
         }
 
         public void Save()
@@ -163,6 +183,17 @@ namespace Tessa
             }
             catch { }
         }
+    }
+
+    /// <summary>Odak arka plan sesi slotu.</summary>
+    public class SoundSlot
+    {
+        /// <summary>Kullanıcının verdiği ad (boş = "Ses N").</summary>
+        public string Name { get; set; } = "";
+        /// <summary>Settings.SoundsDir içindeki kopyanın dosya adı. Boş = slot boş.</summary>
+        public string File { get; set; } = "";
+        /// <summary>Orijinal dosyanın adı (ipucu olarak gösterilir).</summary>
+        public string Source { get; set; } = "";
     }
 
     // ---------------- Raf öğesi ----------------

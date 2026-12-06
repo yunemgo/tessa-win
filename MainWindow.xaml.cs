@@ -177,6 +177,7 @@ namespace Tessa
             if (!_expanded) return;
             _expanded = false;
             DevMode.Log("collapse");
+            SoundPop.IsOpen = false;
             ShowDay(false); // sonraki açılışta yine sistem paneli görünsün
             if (_wxPageOpen) ShowWeatherPage(false); // sonraki açılışta Ana
             UpdateCompactSides();
@@ -204,7 +205,7 @@ namespace Tessa
         void TryCollapse()
         {
             if (DevMode.Shot) return;
-            bool menuOpen = IslandMenu.IsOpen || ShelfMenu.IsOpen || (_outMenu != null && _outMenu.IsOpen) || HotPop.IsOpen || SoundPop.IsOpen || StatPop.IsOpen || (_cardMenu != null && _cardMenu.IsOpen);
+            bool menuOpen = IslandMenu.IsOpen || ShelfMenu.IsOpen || (_outMenu != null && _outMenu.IsOpen) || HotPop.IsOpen || SoundPopHolds || StatPop.IsOpen || (_cardMenu != null && _cardMenu.IsOpen);
             bool typing = Keyboard.FocusedElement is TextBox tb && tb.IsKeyboardFocusWithin && IsActive;
             if (Island.IsMouseOver || CursorOverIsland() || menuOpen || _dragOver || _draggingOut || typing || _ask != null || _confirming || DateTime.Now < _notifyUntil || WizOpen) return;
             _collapse.Stop();
@@ -404,6 +405,7 @@ namespace Tessa
         void Tab_Checked(object sender, RoutedEventArgs e)
         {
             if (PageHome == null || PageSettings == null) return;
+            if (SoundPop != null) SoundPop.IsOpen = false;
             PageHome.Visibility = TabHome.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             PageSettings.Visibility = TabSettings.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             PageShelf.Visibility = TabShelf.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
@@ -472,7 +474,7 @@ namespace Tessa
         {
             if (_draggingOut) return;
             _dragOver = true;
-            TabShelf.IsChecked = true;
+            if (!SoundPop.IsOpen) TabShelf.IsChecked = true; // ses paneli açıksa dosya bir ses slotuna gidiyor olabilir
             Expand();
         }
 

@@ -27,6 +27,8 @@
     <ServerGarbageCollection>false</ServerGarbageCollection>
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <TieredPGO>false</TieredPGO>
+    <!-- Ses dosyası çözme (Media Foundation COM vtable çağrıları) -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <!-- WinForms adları WPF ile çakışmasın (Application, Button...): sadece Tray.cs açıkça kullanır -->

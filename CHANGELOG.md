@@ -3,6 +3,16 @@
 En yeni sürüm en üstte. Tessa açıksa güncellemek için: adaya sağ tıkla > Ayarlar > Güncelle.
 Tüm sürümler: [Releases](https://github.com/yunemgo/tessa-win/releases)
 
+## v29 (2026-12-06)
+- Odak sesleri yenilendi: hazır yağmur/beyaz/kahverengi gürültü kaldırıldı, yerine kendi seslerini ekleyebileceğin 3 ses yeri geldi (♪ düğmesi).
+  - "Ses ekle" ile dosya seç ya da dosyayı satırın üstüne sürükleyip bırak. mp3, m4a, wav, ogg ve Windows'un açabildiği diğer biçimler çalışır.
+  - Ses Tessa'ya kopyalanır: orijinal dosyayı silsen ya da taşısan da çalmaya devam eder. Kaldırınca kopyası da silinir.
+  - Her sesin adını değiştirebilir, ▶ ile dinleyebilirsin. "Kapalı" ya da 3 sesten biri seçilir.
+  - Ses odak boyunca kesintisiz döngüde çalar; tekrar başa dönerken boşluk ya da tık duyulmaz, başlarken ve dururken yumuşakça açılıp kapanır.
+  - Odağı duraklatınca ses de durur, devam edince kaldığı yerden sürer. Molada susar; istersen "Molada da çalsın"ı aç.
+  - Dosya bozuksa ya da açılamıyorsa satırda "Açılamadı" yazar.
+- Bipler, tik sesi ve ses seviyesi kaydırıcısı aynen duruyor.
+
 ## v28 (2026-12-03)
 - Zamanlayıcı sekmesi yeniden tasarlandı:
   - Solda yeni "Odak" kartı: büyük, dönen (flip) rakamlar ve ilerleme çubuğu. Modlar: Pomodoro 25/5, Uzun 50/10 ve Serbest (eski sayaç).

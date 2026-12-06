@@ -4,40 +4,82 @@ using System.Threading;
 namespace Tessa
 {
     /// <summary>
-    /// Odak sesleri: bipler, tik ve arka plan sesi (yağmur, beyaz, kahverengi gürültü). Hepsi programla üretilir;
-    /// ses dosyası yok. winmm waveOut ile tek akış (44.1 kHz, mono, 16 bit), 4 x 50 ms tampon, ayrı iş parçacığı.
+    /// Odak sesleri: bipler ve tik (programla üretilir) + kullanıcının kendi arka plan sesi (dosyadan, döngüde).
+    /// winmm waveOut ile tek akış (44.1 kHz, stereo, 16 bit), 4 x 50 ms tampon, ayrı iş parçacığı.
+    /// Arka plan dosyası sadece çalarken açıktır: susunca kaldığı yer kaydedilir ve dosya kapanır.
     /// Çalacak bir şey kalmayınca 2 sn sonra cihaz kapanır (sessizken ses kartını meşgul etmez).
     /// </summary>
     sealed class FocusAudio
     {
-        const int Rate = 44100, BufSamples = 2205, BufCount = 4;
+        const int Rate = SoundStream.Rate, BufFrames = 2205, BufCount = 4;
+        const double FadeIn = 0.5, FadeOut = 0.3, VolGlide = 0.08;
 
         readonly object _lock = new object();
         readonly List<Voice> _voices = new List<Voice>();
-        string _bg = "Off";
-        float _bgVol;          // hedef (0-1)
-        float _bgCur;          // yumuşak geçiş
         Thread _thread;
-        readonly Random _rnd = new Random();
 
-        // Gürültü durumları
-        float _brown, _lp1, _lp2, _rainMod, _rainModTarget;
-        int _rainModLeft;
-        readonly List<Drop> _drops = new List<Drop>();
+        // Arka plan sesi
+        string _want;              // çalması istenen dosya (null = sessiz)
+        float _vol;                // istenen genlik
+        LoopPlayer _cur;           // sadece ses iş parçacığı kullanır
+        LoopPlayer _ready;         // açıldı, devralınmayı bekliyor
+        string _opening;
+        string _savedPath; long _savedPos;
+        bool _keep = true;
+        float _gain, _target, _step;
+        readonly float[] _bg = new float[BufFrames * 2];
+
+        /// <summary>Arka plan dosyası açılamadı ya da okunurken bozuk çıktı (herhangi bir iş parçacığından gelir).</summary>
+        public event Action<string> Failed;
 
         class Voice { public double F; public int Len, Pos; public float Amp; public bool Click; }
-        class Drop { public int Len, Pos; public float Amp, Lp, Q; }
 
-        /// <summary>Arka plan sesi ve seviyesi (0-100). type Off ya da vol 0 ise susar.</summary>
-        public void SetBackground(string type, int vol)
+        /// <summary>Bu dosyayı döngüde çal. Aynı dosya daha önce duraklatıldıysa kaldığı yerden sürer;
+        /// başka bir ses çalıyorsa o yumuşakça susar, sonra bu başlar.</summary>
+        public void Play(string path, int vol)
         {
+            bool open = false;
             lock (_lock)
             {
-                _bg = type ?? "Off";
-                _bgVol = _bg == "Off" ? 0 : Math.Clamp(vol, 0, 100) / 100f;
+                _want = path;
+                _keep = true;
+                _vol = Amp(vol);
+                if (path != null && _cur?.Path != path && _ready?.Path != path && _opening != path) { _opening = path; open = true; }
             }
-            if (_bgVol > 0) EnsureRunning();
+            if (open)
+            {
+                long resume;
+                lock (_lock) resume = _savedPath == path ? _savedPos : 0;
+                Task.Run(() =>
+                {
+                    LoopPlayer p = null;
+                    try { p = LoopPlayer.Open(path, resume); DevMode.Log($"bg open {System.IO.Path.GetFileName(path)} from {resume}"); }
+                    catch
+                    {
+                        lock (_lock) { if (_opening == path) _opening = null; if (_want == path) _want = null; if (_savedPath == path) _savedPath = null; }
+                        DevMode.Log($"bg failed {System.IO.Path.GetFileName(path)}");
+                        Failed?.Invoke(path);
+                        return;
+                    }
+                    lock (_lock)
+                    {
+                        if (_opening == path) _opening = null;
+                        if (_want == path && _ready == null) { _ready = p; p = null; }
+                    }
+                    p?.Dispose();
+                    EnsureRunning();
+                });
+            }
+            EnsureRunning();
         }
+
+        /// <summary>Arka plan sesini yumuşakça sustur. keep: yeri kaydedilir (Play ile aynı dosya kaldığı yerden sürer);
+        /// false: unutulur, bir dahaki sefere baştan başlar.</summary>
+        public void Pause(bool keep = true) { lock (_lock) { _want = null; _keep = keep; if (!keep) _savedPath = null; } }
+
+        public void SetVolume(int vol) { lock (_lock) _vol = Amp(vol); }
+
+        static float Amp(int vol) { float v = Math.Clamp(vol, 0, 100) / 100f; return v * v; }
 
         /// <summary>Kısa ton(lar). Ardışık tonlar arasında 40 ms boşluk.</summary>
         public void Beep(float amp, params (double freq, int ms)[] tones)
@@ -74,21 +116,54 @@ namespace Tessa
 
         public void Stop()
         {
-            lock (_lock) { _voices.Clear(); _bgVol = 0; } // arka plan yumuşakça susar, cihaz 2 sn sonra kapanır
+            lock (_lock) { _voices.Clear(); _want = null; } // arka plan yumuşakça susar, cihaz 2 sn sonra kapanır
         }
 
         // ---------------- Üretim ----------------
         void Fill(short[] buf)
         {
+            LoopPlayer cur;
             lock (_lock)
             {
-                for (int i = 0; i < buf.Length; i++)
+                if (_ready != null && _ready.Path != _want) { _ready.Dispose(); _ready = null; }
+                if (_cur == null && _ready != null) { _cur = _ready; _ready = null; _gain = 0; _target = 0; }
+                float want = _cur != null && _cur.Path == _want ? _vol : 0;
+                if (want != _target)
                 {
-                    // Arka plan seviyesine yumuşak geçiş (~0.3 sn)
-                    _bgCur += (_bgVol - _bgCur) * 0.00008f;
-                    float s = 0;
-                    if (_bgCur > 0.0005f) s += Background() * _bgCur;
+                    double dur = want == 0 ? FadeOut : _gain < 0.001f ? FadeIn : VolGlide;
+                    _step = (float)(Math.Abs(want - _gain) / (dur * Rate));
+                    _target = want;
+                }
+                cur = _cur;
+            }
 
+            bool bgOk = false;
+            if (cur != null)
+            {
+                try { cur.Read(_bg, BufFrames); bgOk = true; }
+                catch
+                {
+                    lock (_lock) { _cur = null; if (_want == cur.Path) _want = null; if (_savedPath == cur.Path) _savedPath = null; }
+                    DevMode.Log($"bg read failed {System.IO.Path.GetFileName(cur.Path)}");
+                    cur.Dispose();
+                    Failed?.Invoke(cur.Path);
+                    cur = null;
+                }
+            }
+
+            lock (_lock)
+            {
+                for (int i = 0; i < BufFrames; i++)
+                {
+                    float l = 0, r = 0;
+                    if (bgOk)
+                    {
+                        if (_gain < _target) _gain = Math.Min(_target, _gain + _step);
+                        else if (_gain > _target) _gain = Math.Max(_target, _gain - _step);
+                        l = _bg[i * 2] * _gain; r = _bg[i * 2 + 1] * _gain;
+                    }
+
+                    float s = 0;
                     for (int v = _voices.Count - 1; v >= 0; v--)
                     {
                         var x = _voices[v];
@@ -106,56 +181,20 @@ namespace Tessa
                         }
                         if (++x.Pos >= x.Len) _voices.RemoveAt(v);
                     }
-                    buf[i] = (short)(Math.Clamp(s, -1f, 1f) * 32000);
+                    buf[i * 2] = (short)(Math.Clamp(l + s, -1f, 1f) * 32000);
+                    buf[i * 2 + 1] = (short)(Math.Clamp(r + s, -1f, 1f) * 32000);
                 }
-            }
-        }
 
-        float White() => (float)(_rnd.NextDouble() * 2 - 1);
-
-        float Background()
-        {
-            switch (_bg)
-            {
-                case "White":
-                    return White() * 0.35f;
-                case "Brown":
-                    _brown = (_brown + 0.02f * White()) / 1.02f;
-                    return _brown * 3.2f;
-                case "Rain":
-                    return Rain();
-                default:
-                    return 0;
-            }
-        }
-
-        /// <summary>Yağmur: alçak geçiren süzgeçten geçmiş, yavaş dalgalanan gürültü (uzak yağmur) + rastgele damlalar.</summary>
-        float Rain()
-        {
-            float w = White();
-            _lp1 += (w - _lp1) * 0.18f;
-            _lp2 += (_lp1 - _lp2) * 0.35f;
-            if (--_rainModLeft <= 0) { _rainModTarget = 0.75f + (float)_rnd.NextDouble() * 0.35f; _rainModLeft = Rate / 2; }
-            _rainMod += (_rainModTarget - _rainMod) * 0.00002f;
-            float s = _lp2 * 0.55f * _rainMod + (w - _lp1) * 0.04f;
-
-            // Saniyede ~45 damla; her biri 8-30 ms süzülmüş gürültü patlaması
-            if (_rnd.NextDouble() < 45.0 / Rate && _drops.Count < 24)
-                _drops.Add(new Drop
+                // Sustu: yeri kaydet, dosyayı kapat (sadece çalarken açık)
+                if (cur != null && _cur == cur && _target == 0 && _gain <= 0 && _want != cur.Path)
                 {
-                    Len = Rate * _rnd.Next(8, 30) / 1000,
-                    Amp = 0.05f + (float)_rnd.NextDouble() * 0.22f,
-                    Q = 0.25f + (float)_rnd.NextDouble() * 0.5f,
-                });
-            for (int i = _drops.Count - 1; i >= 0; i--)
-            {
-                var d = _drops[i];
-                float env = (float)Math.Exp(-4.0 * d.Pos / d.Len);
-                d.Lp += (White() - d.Lp) * d.Q;
-                s += d.Lp * env * d.Amp;
-                if (++d.Pos >= d.Len) _drops.RemoveAt(i);
+                    if (_keep) { _savedPath = cur.Path; _savedPos = cur.Position; } else _savedPath = null;
+                    DevMode.Log($"bg close {System.IO.Path.GetFileName(cur.Path)} at {cur.Position} keep {_keep}");
+                    _cur = null;
+                }
+                else cur = null;
             }
-            return s;
+            cur?.Dispose();
         }
 
         // ---------------- waveOut ----------------
@@ -164,28 +203,29 @@ namespace Tessa
             var ev = new AutoResetEvent(false);
             var fmt = new WAVEFORMATEX
             {
-                wFormatTag = 1, nChannels = 1, nSamplesPerSec = Rate, wBitsPerSample = 16,
-                nBlockAlign = 2, nAvgBytesPerSec = Rate * 2, cbSize = 0,
+                wFormatTag = 1, nChannels = 2, nSamplesPerSec = Rate, wBitsPerSample = 16,
+                nBlockAlign = 4, nAvgBytesPerSec = Rate * 4, cbSize = 0,
             };
             if (waveOutOpen(out var h, WAVE_MAPPER, ref fmt, ev.SafeWaitHandle.DangerousGetHandle(), IntPtr.Zero, CALLBACK_EVENT) != 0)
                 return;
 
+            const int bytes = BufFrames * 4;
             int hdrSize = Marshal.SizeOf<WAVEHDR>();
             var hdrs = new IntPtr[BufCount];
             var data = new IntPtr[BufCount];
-            var tmp = new short[BufSamples];
+            var tmp = new short[BufFrames * 2];
             DateTime silentSince = DateTime.MaxValue;
             try
             {
                 for (int i = 0; i < BufCount; i++)
                 {
-                    data[i] = Marshal.AllocHGlobal(BufSamples * 2);
+                    data[i] = Marshal.AllocHGlobal(bytes);
                     hdrs[i] = Marshal.AllocHGlobal(hdrSize);
-                    var hd = new WAVEHDR { lpData = data[i], dwBufferLength = BufSamples * 2 };
+                    var hd = new WAVEHDR { lpData = data[i], dwBufferLength = bytes };
                     Marshal.StructureToPtr(hd, hdrs[i], false);
                     waveOutPrepareHeader(h, hdrs[i], hdrSize);
                     Fill(tmp);
-                    Marshal.Copy(tmp, 0, data[i], BufSamples);
+                    Marshal.Copy(tmp, 0, data[i], tmp.Length);
                     waveOutWrite(h, hdrs[i], hdrSize);
                 }
 
@@ -193,7 +233,7 @@ namespace Tessa
                 {
                     ev.WaitOne(200);
                     bool idle;
-                    lock (_lock) idle = _voices.Count == 0 && _bgVol <= 0 && _bgCur < 0.001f;
+                    lock (_lock) idle = _voices.Count == 0 && _cur == null && _ready == null && _opening == null;
                     if (idle) { if (silentSince == DateTime.MaxValue) silentSince = DateTime.Now; }
                     else silentSince = DateTime.MaxValue;
                     if ((DateTime.Now - silentSince).TotalSeconds > 2) break;
@@ -203,7 +243,7 @@ namespace Tessa
                         var hd = Marshal.PtrToStructure<WAVEHDR>(hdrs[i]);
                         if ((hd.dwFlags & WHDR_DONE) == 0) continue;
                         Fill(tmp);
-                        Marshal.Copy(tmp, 0, data[i], BufSamples);
+                        Marshal.Copy(tmp, 0, data[i], tmp.Length);
                         waveOutWrite(h, hdrs[i], hdrSize);
                     }
                 }
@@ -222,7 +262,7 @@ namespace Tessa
             }
             // Kapanırken yeni ses geldiyse tekrar başla
             bool more;
-            lock (_lock) more = _voices.Count > 0 || _bgVol > 0;
+            lock (_lock) more = _voices.Count > 0 || _ready != null || _cur != null;
             if (more) EnsureRunning();
         }
 
