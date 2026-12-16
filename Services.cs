@@ -75,6 +75,9 @@ namespace Tessa
         public bool AutoClipboard { get; set; } = false;
         public List<string> CalendarUrls { get; set; } = new List<string>();
         public List<string> Shelf { get; set; } = new List<string>();
+        /// <summary>Dönüştür sekmesi: çıktılar kaynağın yanına değil Belgeler\Tessa\Dönüştürülenler klasörüne.</summary>
+        public bool ConvertToFolder { get; set; } = false;
+        public static string ConvertDir => Path.Combine(DefaultInbox, "Dönüştürülenler");
         /// <summary>İlk açılış sihirbazı bitti ya da kapatıldı. Eski ayar dosyasında yoksa ve eşleşmiş cihaz varsa
         /// (mevcut kullanıcı) Load bunu true yapar: sihirbaz sadece yeni kullanıcıya çıkar.</summary>
         public bool WizardDone { get; set; } = false;

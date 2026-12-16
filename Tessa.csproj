@@ -36,6 +36,8 @@
     <Using Remove="System.Drawing" />
   </ItemGroup>
   <ItemGroup>
+    <!-- PDF birleştir/böl/sayfa çıkar, resimlerden PDF. 6.2.4 = MIT olan son sürüm (6.5 ve sonrası AGPL): YÜKSELTME -->
+    <PackageReference Include="PDFsharp" Version="[6.2.4]" />
     <!-- Dizüstü ekran parlaklığı (WMI) için -->
     <PackageReference Include="System.Management" Version="8.0.0" />
     <!-- Pencere simgesi için exe'nin içine gömülür -->

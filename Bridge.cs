@@ -22,6 +22,10 @@ namespace Tessa
         /// <summary>Metin gönderimi: poll yanıtında "text" olarak da gider (yeni cihaz bildirim gösterir, eski cihaz .txt dosyasını kaydeder).</summary>
         public string Text;
         public SharedDir S;
+        /// <summary>Cihazın dönüştürme isteğinin (/convert) sonucu: iş kimliği, işteki sonuç sayısı, hata (dosyasız öğe).</summary>
+        public string Conv, Err;
+        public int ConvN;
+        public long Created = DateTime.UtcNow.Ticks;
     }
 
     /// <summary>100 MB ve üstü aktarımların ilerleme bilgisi (kartta çubuk olarak gösterilir).</summary>
@@ -215,7 +219,7 @@ namespace Tessa
                 if (_devs.TryGetValue(token, out var d))
                 {
                     foreach (var o in d.Queue)
-                        if (Interlocked.Decrement(ref o.S.Refs) <= 0) { try { Directory.Delete(o.S.Dir, true); } catch { } }
+                        if (o.S != null && Interlocked.Decrement(ref o.S.Refs) <= 0) { try { Directory.Delete(o.S.Dir, true); } catch { } }
                     d.Queue.Clear();
                     foreach (var w in d.Waiters) w.TrySetResult(true);
                     _devs.Remove(token);
@@ -294,6 +298,7 @@ namespace Tessa
                 _ = Task.Run(UdpLoop);
             }
             catch { /* keşif çalışmazsa cihaz IP'yi elle girebilir */ }
+            _sweep = new Timer(_ => { try { Sweep(); } catch { } }, null, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5));
             return null;
         }
 
@@ -304,6 +309,7 @@ namespace Tessa
             [".webp"] = "image/webp", [".bmp"] = "image/bmp", [".heic"] = "image/heic",
             [".mp4"] = "video/mp4", [".mkv"] = "video/x-matroska", [".mov"] = "video/quicktime",
             [".pdf"] = "application/pdf", [".txt"] = "text/plain", [".zip"] = "application/zip",
+            [".mp3"] = "audio/mpeg", [".m4a"] = "audio/mp4", [".wav"] = "audio/wav", [".csv"] = "text/csv", [".tif"] = "image/tiff",
             [".docx"] = "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             [".pptx"] = "application/vnd.openxmlformats-officedocument.presentationml.presentation",
             [".xlsx"] = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -321,7 +327,7 @@ namespace Tessa
         public void EnqueueText(string text, IEnumerable<string> tokens) =>
             Publish("Metin_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".txt", dest => File.WriteAllText(dest, text, new UTF8Encoding(false)), tokens, text);
 
-        void Publish(string name, Action<string> write, IEnumerable<string> tokens, string text = null)
+        void Publish(string name, Action<string> write, IEnumerable<string> tokens, string text = null, string conv = null, int convN = 0)
         {
             foreach (var c in System.IO.Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
             List<Dev> targets;
@@ -343,7 +349,7 @@ namespace Tessa
             {
                 foreach (var d in targets)
                 {
-                    d.Queue.Add(new Offer { Id = Guid.NewGuid().ToString("N"), Name = name, Mime = MimeOf(name), Size = size, Path = path, S = sh, Text = text });
+                    d.Queue.Add(new Offer { Id = Guid.NewGuid().ToString("N"), Name = name, Mime = MimeOf(name), Size = size, Path = path, S = sh, Text = text, Conv = conv, ConvN = convN });
                     foreach (var w in d.Waiters) w.TrySetResult(true);
                 }
             }
@@ -573,7 +579,7 @@ namespace Tessa
                             lock (_lock) { dev.Waiters.Remove(tcs); snap = dev.Queue.ToArray(); }
                         }
                         Interlocked.Exchange(ref dev.LastPoll, DateTime.UtcNow.Ticks);
-                        var items = snap.Select(o => new { id = o.Id, name = o.Name, mime = o.Mime, size = o.Size, text = o.Text }).ToArray();
+                        var items = snap.Select(o => new { id = o.Id, name = o.Name, mime = o.Mime, size = o.Size, text = o.Text, conv = o.Conv, cn = o.ConvN, err = o.Err }).ToArray();
                         await Reply(ns, 200, "OK", JsonSerializer.Serialize(new { items, net = NetNameFor(c.Client.LocalEndPoint) }), "application/json");
                         return;
                     }
@@ -626,7 +632,7 @@ namespace Tessa
                                 else { ax.State = 3; ax.Msg = "Alıcı iptal etti"; }
                             }
                         }
-                        if (o != null && Interlocked.Decrement(ref o.S.Refs) <= 0)
+                        if (o?.S != null && Interlocked.Decrement(ref o.S.Refs) <= 0)
                         {
                             try { Directory.Delete(o.S.Dir, true); } catch { }
                         }
@@ -653,6 +659,21 @@ namespace Tessa
                         }
                         await Reply(ns, 200, "OK", "tamam");
                         TextReceived?.Invoke(Encoding.UTF8.GetString(tb), dev.Token);
+                        return;
+                    }
+
+                    // Dönüştürme (Tessa Phone v21+): cihaz neyin yapılabildiğini sorar, dosyaları yollar, sonuç kuyruğa gelir.
+                    // Eski PC sürümleri bu yolları bilmez (404): cihaz "PC'yi güncelle" der.
+                    if (path == "/caps" && method == "GET")
+                    {
+                        var ids = await Converter.AvailableIdsAsync();
+                        await Reply(ns, 200, "OK", JsonSerializer.Serialize(new { v = 1, targets = ids, max = Converter.MaxBytes }), "application/json");
+                        return;
+                    }
+
+                    if (path == "/convert" && method == "POST")
+                    {
+                        await HandleConvert(ns, br, headers, query, dev);
                         return;
                     }
 
@@ -726,6 +747,205 @@ namespace Tessa
                 }
                 catch { /* bağlantı koptu vb.: sessizce geç */ }
             }
+        }
+
+        // ---------- Cihazdan dönüştürme istekleri ----------
+        // Akış: cihaz her dosyayı POST /convert?job&i&n&name&to[&seçenekler] ile yollar; n'inci parça gelince dönüşüm başlar.
+        // Sonuç PC'de hiçbir klasöre kaydedilmez: geçici klasörde üretilir, cihazın kuyruğuna conv=job ile eklenir (hata: err).
+        // Ack gelmeyen sonuçlar ve yarım kalan yüklemeler 1 saat sonra silinir (Sweep); açılışta Converter.CleanTemp kalıntıları siler.
+
+        class ConvJob
+        {
+            public string Id, Token, To, Dir;
+            public int N;
+            public ConvOptions O;
+            public readonly Dictionary<int, string> Parts = new Dictionary<int, string>();
+            public bool Started;
+            public long Touched = DateTime.UtcNow.Ticks;
+        }
+        readonly Dictionary<string, ConvJob> _jobs = new Dictionary<string, ConvJob>();
+        Timer _sweep;
+        static readonly TimeSpan ConvKeep = TimeSpan.FromHours(1);
+
+        /// <summary>(cihaz token'ı, mesaj) cihazın dönüştürme isteğinin durumu; kartta gösterilir (herhangi bir thread).</summary>
+        public event Action<string, string> RemoteConvert;
+
+        static ConvOptions OptsFrom(string query)
+        {
+            var o = new ConvOptions();
+            var f = Q(query, "fmt"); if (f is "png" or "jpg") o.ImgFmt = f;
+            if (int.TryParse(Q(query, "dpi"), out var dpi)) o.Dpi = Math.Clamp(dpi, 72, 600);
+            if (int.TryParse(Q(query, "q"), out var q)) o.Quality = Math.Clamp(q, 10, 100);
+            var r = Q(query, "resize"); if (r is "pct" or "px") o.Resize = r;
+            if (int.TryParse(Q(query, "val"), out var v)) o.ResizeVal = Math.Clamp(v, 1, 20000);
+            o.Pages = Q(query, "pages");
+            o.CsvAll = Q(query, "all") == "1";
+            return o;
+        }
+
+        static bool ValidJobId(string s) => s != null && s.Length is >= 8 and <= 64 && s.All(char.IsAsciiLetterOrDigit);
+
+        async Task HandleConvert(Stream ns, Stream br, Dictionary<string, string> headers, string query, Dev dev)
+        {
+            if (!headers.TryGetValue("Content-Length", out var cl) || !long.TryParse(cl, out var len) || len < 0)
+            {
+                await Reply(ns, 411, "Length Required", "uzunluk gerekli");
+                return;
+            }
+            if (len > Converter.MaxBytes) { await Reply(ns, 413, "Payload Too Large", "Dosya çok büyük (en fazla 2 GB)"); return; }
+            // Gövdeyi okumadan reddedersek gönderen "bağlantı sıfırlandı" görür, mesajı okuyamaz: küçük gövde okunup atılır
+            async Task Refuse(int code, string status, string msg)
+            {
+                if (len <= 8 * 1024 * 1024)
+                {
+                    try
+                    {
+                        var buf = new byte[65536];
+                        long left = len;
+                        while (left > 0)
+                        {
+                            int n = await br.ReadAsync(buf, 0, (int)Math.Min(buf.Length, left));
+                            if (n <= 0) break;
+                            left -= n;
+                        }
+                    }
+                    catch { }
+                }
+                await Reply(ns, code, status, msg);
+            }
+            var id = Q(query, "job");
+            int.TryParse(Q(query, "i"), out var pi);
+            int.TryParse(Q(query, "n"), out var pn);
+            var t = Converter.Find(Q(query, "to"));
+            var name = System.IO.Path.GetFileName(Q(query, "name") ?? "");
+            foreach (var c in System.IO.Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
+            if (!ValidJobId(id) || pn < 1 || pn > 50 || pi < 0 || pi >= pn || t == null || name.Trim('.', ' ').Length == 0)
+            {
+                await Refuse(400, "Bad Request", "Geçersiz istek");
+                return;
+            }
+            var kind = Converter.KindOf(name);
+            if (!t.Accepts(kind)) { await Refuse(422, "Unprocessable Entity", "Bu dosya türü bu dönüşüme uygun değil"); return; }
+            if (kind == FileKind.Heic) await Converter.HasHeifAsync();
+            var miss = Converter.Missing(t, kind);
+            if (miss != null) { await Refuse(422, "Unprocessable Entity", "PC'de " + miss); return; }
+
+            ConvJob j;
+            bool bad = false;
+            lock (_lock)
+            {
+                if (!_jobs.TryGetValue(id, out j))
+                {
+                    j = new ConvJob { Id = id, Token = dev.Token, To = t.Id, N = pn, O = OptsFrom(query), Dir = System.IO.Path.Combine(Converter.TempRoot, "dev-" + id) };
+                    _jobs[id] = j;
+                }
+                else if (j.Token != dev.Token || j.N != pn || j.To != t.Id || j.Started) bad = true;
+                if (!bad) j.Touched = DateTime.UtcNow.Ticks;
+            }
+            if (bad) { await Refuse(409, "Conflict", "Bu iş zaten başladı"); return; }
+
+            var partDir = System.IO.Path.Combine(j.Dir, "in", pi.ToString());
+            Directory.CreateDirectory(partDir);
+            var dest = System.IO.Path.Combine(partDir, name);
+            var tmp = dest + ".part";
+            Xfer ux = null;
+            if (len >= BigBytes)
+            {
+                ux = new Xfer { Id = Guid.NewGuid().ToString("N"), Name = name, Total = len, Up = true, Started = DateTime.UtcNow.Ticks };
+                lock (_lock) dev.X = ux;
+            }
+            try
+            {
+                using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 65536, true))
+                {
+                    var buf = new byte[65536];
+                    long left = len;
+                    while (left > 0)
+                    {
+                        int n = await br.ReadAsync(buf, 0, (int)Math.Min(buf.Length, left));
+                        if (n <= 0) throw new IOException("bağlantı kesildi");
+                        await fs.WriteAsync(buf, 0, n);
+                        left -= n;
+                        if (ux != null) ux.Done = len - left;
+                    }
+                }
+                File.Move(tmp, dest, true);
+                if (ux != null) { ux.Done = ux.Total; ux.State = 2; }
+            }
+            catch
+            {
+                if (ux != null && ux.State == 1) { ux.State = 3; ux.Msg = "Aktarım kesildi"; }
+                try { File.Delete(tmp); } catch { }
+                throw;
+            }
+
+            bool start = false;
+            lock (_lock)
+            {
+                j.Parts[pi] = dest;
+                j.Touched = DateTime.UtcNow.Ticks;
+                if (j.Parts.Count == j.N && !j.Started) { j.Started = true; start = true; }
+            }
+            await Reply(ns, 200, "OK", JsonSerializer.Serialize(new { ok = true, started = start }), "application/json");
+            if (start) _ = Task.Run(() => RunRemote(j, dev));
+        }
+
+        async Task RunRemote(ConvJob j, Dev dev)
+        {
+            RemoteConvert?.Invoke(dev.Token, "Dönüştürülüyor");
+            var work = System.IO.Path.Combine(j.Dir, "out");
+            try
+            {
+                var inputs = Enumerable.Range(0, j.N).Select(i => j.Parts[i]).ToList();
+                var outs = await Converter.RunAsync(j.To, inputs, j.O, work, null, CancellationToken.None);
+                outs = Converter.NameForDevice(outs, System.IO.Path.GetFileName(inputs[0]), work);
+                foreach (var f in outs)
+                {
+                    var src = f;
+                    Publish(System.IO.Path.GetFileName(f), d => File.Move(src, d), new[] { j.Token }, null, j.Id, outs.Count);
+                }
+                RemoteConvert?.Invoke(dev.Token, "Dönüştürüldü, gönderiliyor");
+            }
+            catch (Exception ex)
+            {
+                var msg = Converter.Friendly(ex);
+                lock (_lock)
+                {
+                    if (_devs.TryGetValue(j.Token, out var d))
+                    {
+                        d.Queue.Add(new Offer { Id = Guid.NewGuid().ToString("N"), Name = "", Mime = "", Conv = j.Id, Err = msg });
+                        foreach (var w in d.Waiters) w.TrySetResult(true);
+                    }
+                }
+                RemoteConvert?.Invoke(dev.Token, "Dönüştürülemedi: " + msg);
+            }
+            finally
+            {
+                lock (_lock) _jobs.Remove(j.Id);
+                Converter.DeleteDir(j.Dir);
+            }
+        }
+
+        /// <summary>1 saattir alınmayan dönüştürme sonuçlarını ve yarım kalan yüklemeleri siler.</summary>
+        void Sweep()
+        {
+            var cutoff = DateTime.UtcNow.Ticks - ConvKeep.Ticks;
+            var dirs = new List<string>();
+            lock (_lock)
+            {
+                foreach (var d in _devs.Values)
+                    foreach (var o in d.Queue.Where(o => o.Conv != null && o.Created < cutoff).ToList())
+                    {
+                        d.Queue.Remove(o);
+                        if (o.S != null && Interlocked.Decrement(ref o.S.Refs) <= 0) dirs.Add(o.S.Dir);
+                    }
+                foreach (var j in _jobs.Values.Where(j => !j.Started && j.Touched < cutoff).ToList())
+                {
+                    _jobs.Remove(j.Id);
+                    dirs.Add(j.Dir);
+                }
+            }
+            foreach (var d in dirs) Converter.DeleteDir(d);
         }
 
         /// <summary>

@@ -3,6 +3,18 @@
 En yeni sürüm en üstte. Tessa açıksa güncellemek için: adaya sağ tıkla > Ayarlar > Güncelle.
 Tüm sürümler: [Releases](https://github.com/yunemgo/tessa-win/releases)
 
+## v30 (2026-12-17)
+- Yeni "Dönüştür" sekmesi (Raf ile Zamanlayıcı arasında). Dosyaları bırak ya da seç, sağda sadece o dosyaya uyan hedefler çıkar.
+  - Office: Word, PowerPoint ve Excel'den PDF; PDF'ten Word; Excel'den CSV (etkin sayfa ya da tüm sayfalar ayrı ayrı); CSV'den Excel; Word'den düz metin. Office kurulu değilse bu seçenekler gri görünür.
+  - PDF: birleştir (sırayı ↑ ↓ ile değiştir), sayfalara böl, sayfa aralığı al, sayfaları resme çevir (PNG/JPG, çözünürlük seçilir). Resimlerden tek PDF.
+  - Resim: PNG, JPG, BMP'ye çevir, boyutlandır (yüzde ya da en uzun kenar), JPG kalitesi. WEBP ve HEIC dosyaları açılır (HEIC için Windows'un HEIF uzantısı gerekir).
+  - Ses ve video: videodan MP3/M4A, sesler arasında MP3/M4A/WAV, videoyu 720p ya da 480p'ye küçült.
+- Sonuç orijinal dosyanın yanına "ad_donusturuldu" adıyla kaydedilir. İstersen Ayarlar'dan "Belgeler\Tessa\Dönüştürülenler" klasörünü seçebilirsin.
+- Her dosyanın kendi ilerlemesi ve iptal düğmesi var; biri hata verirse diğerleri devam eder. Biten dosyayı klasörde gösterebilir, rafa ekleyebilir ya da cihaza gönderebilirsin.
+- "Son dönüşümler" listesi son 10 dosyayı gösterir, tıklayınca açılır.
+- Raftaki dosyaları Dönüştür sekmesine sürükleyebilir ya da sağ tık > "Dönüştür..." diyebilirsin.
+- Cihazdan gelen dönüştürme istekleri PC'de yapılıp sonuç cihaza geri gönderilir (PC'de dosya bırakılmaz).
+
 ## v29 (2026-12-06)
 - Odak sesleri yenilendi: hazır yağmur/beyaz/kahverengi gürültü kaldırıldı, yerine kendi seslerini ekleyebileceğin 3 ses yeri geldi (♪ düğmesi).
   - "Ses ekle" ile dosya seç ya da dosyayı satırın üstüne sürükleyip bırak. mp3, m4a, wav, ogg ve Windows'un açabildiği diğer biçimler çalışır.

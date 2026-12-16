@@ -102,6 +102,7 @@ namespace Tessa
 
             BuildBars();
             StartupCheck.IsChecked = Startup.IsEnabled();
+            ConvFolderCheck.IsChecked = _settings.ConvertToFolder;
 
             _tick.Tick += (s, e) => OnTick();
             _tick.Start();
@@ -128,6 +129,7 @@ namespace Tessa
                 else if (DevMode.Shot && devPage == "weather") { Expand(); ShowWeatherPage(true); }
                 else if (DevMode.Shot && devPage == "timer") { TabTimer.IsChecked = true; Expand(); }
                 else if (DevMode.Shot && devPage == "full") { FocusFull_Click(null, null); }
+                else if (DevMode.Shot && devPage == "convert") { TabConvert.IsChecked = true; Expand(); DevConvert(); }
                 else if (DevMode.Shot) { TabSettings.IsChecked = true; Expand(); } // test: ekran görüntüsü
                 else Announce("Tessa açıldı");
                 try { await _media.InitAsync(); } catch { }
@@ -410,8 +412,10 @@ namespace Tessa
             PageSettings.Visibility = TabSettings.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             PageShelf.Visibility = TabShelf.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             PageTimer.Visibility = TabTimer.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+            PageConvert.Visibility = TabConvert.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             if (sender != null) { _wxPageOpen = false; PageWeather.Visibility = Visibility.Collapsed; }
             if (TabSettings.IsChecked == true) { UpdateWxSettings(); RefreshFocusSettings(); }
+            if (TabConvert.IsChecked == true) ConvOnShow();
         }
 
         // ---------- Medya ----------
@@ -474,13 +478,18 @@ namespace Tessa
         {
             if (_draggingOut) return;
             _dragOver = true;
-            if (!SoundPop.IsOpen) TabShelf.IsChecked = true; // ses paneli açıksa dosya bir ses slotuna gidiyor olabilir
+            // ses paneli açıksa dosya bir ses slotuna gidiyor olabilir; Dönüştür sekmesindeyse dosyalar oraya gider
+            if (!SoundPop.IsOpen && !ConvPageOn) TabShelf.IsChecked = true;
             Expand();
         }
 
         void Island_DragOver(object sender, DragEventArgs e)
         {
-            e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) && !_draggingOut ? DragDropEffects.Copy : DragDropEffects.None;
+            bool files = e.Data.GetDataPresent(DataFormats.FileDrop);
+            // Dönüştür sekmesi raftan sürüklenenleri de kabul eder
+            bool conv = files && ConvPageOn && _expanded;
+            ConvDropHi(conv);
+            e.Effects = conv || (files && !_draggingOut) ? DragDropEffects.Copy : DragDropEffects.None;
             e.Handled = true;
         }
 
@@ -490,12 +499,21 @@ namespace Tessa
             var p = e.GetPosition(Island);
             if (p.X >= 0 && p.Y >= 0 && p.X <= Island.ActualWidth && p.Y <= Island.ActualHeight) return;
             _dragOver = false;
+            ConvDropHi(false);
             _collapse.Start();
         }
 
         void Island_Drop(object sender, DragEventArgs e)
         {
             _dragOver = false;
+            ConvDropHi(false);
+            if (ConvPageOn && _expanded && e.Data.GetData(DataFormats.FileDrop) is string[] cf)
+            {
+                // Raftan sürüklemede DoDragDrop bitmeden iş yapma: kaynak beklemesin
+                var arr = cf.ToArray();
+                Dispatcher.BeginInvoke(new Action(() => ConvAddFiles(arr)), DispatcherPriority.Background);
+                return;
+            }
             if (_draggingOut) return; // raftan gelen öğe rafa geri bırakıldı: bir şey yapma
             if (e.Data.GetData(DataFormats.FileDrop) is string[] files)
             {
@@ -533,6 +551,7 @@ namespace Tessa
             }));
             _bridge.PdfFailed += (name, why) => Dispatcher.BeginInvoke(new Action(() =>
                 NotifyPdfFailed("PDF'e çevrilemedi, orijinal olarak kaydedildi: " + name)));
+            _bridge.RemoteConvert += (token, msg) => Dispatcher.BeginInvoke(new Action(() => CardNote(new[] { token }, msg, msg == "Dönüştürülüyor" ? 600 : NoteSeconds)));
             _bridge.InboxFallback += bad => Dispatcher.BeginInvoke(new Action(() =>
                 Tray.Current?.Notify("Gelen klasörüne ulaşılamadı (" + bad + "). Dosyalar Belgeler\\Tessa klasörüne kaydediliyor.")));
             // Sihirbaz görecek yeni kullanıcıda sunucu Firewall adımına kadar bekler (Windows'un kendi izin penceresi

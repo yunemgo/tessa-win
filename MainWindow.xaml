@@ -500,7 +500,10 @@
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
                             <RadioButton x:Name="TabHome" Content="Ana" Style="{StaticResource TabBtn}" Checked="Tab_Checked"/>
-                            <RadioButton x:Name="TabShelf" Content="Raf" Style="{StaticResource TabBtn}" Checked="Tab_Checked"/>
+                            <RadioButton x:Name="TabShelf" Content="Raf" Style="{StaticResource TabBtn}" Checked="Tab_Checked"
+                                         AllowDrop="True" DragEnter="TabShelf_DragEnter"/>
+                            <RadioButton x:Name="TabConvert" Content="Dönüştür" Style="{StaticResource TabBtn}" Checked="Tab_Checked"
+                                         AllowDrop="True" DragEnter="TabConvert_DragEnter" AutomationProperties.AutomationId="TabConvert"/>
                             <RadioButton x:Name="TabTimer" Content="Zamanlayıcı" Style="{StaticResource TabBtn}" Checked="Tab_Checked"/>
                         </StackPanel>
                         <!-- Hava özeti: tıklayınca hava paneli (PageWeather) -->
@@ -851,6 +854,7 @@
                                             <ContextMenu x:Name="ShelfMenu" Opened="ShelfMenu_Opened">
                                                 <MenuItem Header="Aç (Enter)" Click="Shelf_Open"/>
                                                 <MenuItem x:Name="SendMenu" Header="Gönder"/>
+                                                <MenuItem x:Name="MenuConvert" Header="Dönüştür..." Click="Shelf_Convert"/>
                                                 <MenuItem Header="Kopyala (Ctrl+C)" Click="Shelf_Copy"/>
                                                 <MenuItem Header="Dosya konumunu göster" Click="Shelf_ShowInFolder"/>
                                                 <MenuItem x:Name="MenuExplorer" Header="Explorer'da aç" Click="Shelf_OpenExplorer"/>
@@ -876,6 +880,136 @@
                                            TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" Margin="8"
                                            Text="Eşleşmiş cihaz yok&#x0a;Ayarlar'daki kodu Tessa uygulamasına gir"/>
                             </Grid>
+                        </Grid>
+
+                        <!-- ===================== DÖNÜŞTÜR: solda dosyalar (bırakma alanı + liste), sağda hedefler. Bkz. MainWindow.Convert.cs ===================== -->
+                        <Grid x:Name="PageConvert" Visibility="Collapsed">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="10"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.Resources>
+                                <!-- Hedef çipi / seçenek: seçili = vurgu, kullanılamazsa soluk -->
+                                <Style x:Key="Chip" TargetType="RadioButton">
+                                    <Setter Property="Margin" Value="0,0,4,4"/>
+                                    <Setter Property="FontSize" Value="{DynamicResource F11}"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
+                                    <Setter Property="Cursor" Value="Hand"/>
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="RadioButton">
+                                                <Border x:Name="b" Background="{DynamicResource BtnBg}" CornerRadius="{DynamicResource RBtn}" Padding="10,4">
+                                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="b" Property="Background" Value="{DynamicResource BtnHover}"/>
+                                                    </Trigger>
+                                                    <Trigger Property="IsChecked" Value="True">
+                                                        <Setter TargetName="b" Property="Background" Value="{DynamicResource Accent}"/>
+                                                        <Setter Property="Foreground" Value="{DynamicResource OnAccent}"/>
+                                                    </Trigger>
+                                                    <Trigger Property="IsEnabled" Value="False">
+                                                        <Setter TargetName="b" Property="Opacity" Value="0.5"/>
+                                                        <Setter Property="Cursor" Value="Arrow"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                                <!-- Satırdaki küçük simge düğmesi -->
+                                <Style x:Key="RowBtn" TargetType="Button" BasedOn="{StaticResource IconBtn}">
+                                    <Setter Property="Width" Value="24"/>
+                                    <Setter Property="Height" Value="24"/>
+                                    <Setter Property="FontSize" Value="{DynamicResource F10}"/>
+                                    <Setter Property="Margin" Value="3,0,0,0"/>
+                                </Style>
+                            </Grid.Resources>
+
+                            <Border Style="{StaticResource Card}" Padding="8">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition/>
+                                    </Grid.RowDefinitions>
+                                    <DockPanel Margin="2,0,2,6">
+                                        <Button x:Name="ConvClearBtn" DockPanel.Dock="Right" Style="{StaticResource PillBtn}" Content="Temizle" Margin="0"
+                                                Click="ConvClear_Click" Visibility="Collapsed" ToolTip="Bitenleri ve bekleyenleri listeden kaldırır"
+                                                AutomationProperties.AutomationId="ConvClear"/>
+                                        <Button x:Name="ConvAddBtn" DockPanel.Dock="Right" Style="{StaticResource PillBtn}" Content="Ekle"
+                                                Click="ConvPick_Click" Visibility="Collapsed" AutomationProperties.AutomationId="ConvAdd"/>
+                                        <TextBlock x:Name="ConvTitle" DockPanel.Dock="Left" Text="Dosyalar" FontSize="{DynamicResource F12}" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource SubFg}" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="ConvNote" FontSize="{DynamicResource F11}" Foreground="{DynamicResource SubFg}" Margin="10,0,6,0"
+                                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                                    </DockPanel>
+                                    <!-- Bırakma alanı (liste boşken). Dosyalar adanın herhangi bir yerine bırakılabilir; raftan sürüklerken Dönüştür sekmesinin üstünde dur -->
+                                    <Button x:Name="ConvDrop" Grid.Row="1" Click="ConvPick_Click" Cursor="Hand" AutomationProperties.AutomationId="ConvDrop"
+                                            AutomationProperties.Name="Dosyaları buraya bırak ya da seç">
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <Grid Background="Transparent">
+                                                    <Rectangle x:Name="r" RadiusX="14" RadiusY="14" StrokeThickness="1.5" StrokeDashArray="4 3"
+                                                               Stroke="{DynamicResource SubFg}" Opacity="0.6"/>
+                                                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                        <TextBlock Text="&#xE898;" FontFamily="{StaticResource Icons}" FontSize="22" HorizontalAlignment="Center"
+                                                                   Foreground="{DynamicResource Accent}" Margin="0,0,0,8"/>
+                                                        <TextBlock Text="Dosyaları buraya bırak ya da seç" FontSize="{DynamicResource F13}" FontWeight="SemiBold"
+                                                                   Foreground="{DynamicResource Fg}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
+                                                        <TextBlock x:Name="ConvDropSub" Text="Belge, PDF, resim, ses ve video · birden çok dosya olabilir&#x0a;Raftan sürüklerken önce Dönüştür sekmesinin üstünde dur"
+                                                                   FontSize="{DynamicResource F11}" Foreground="{DynamicResource SubFg}" HorizontalAlignment="Center"
+                                                                   TextAlignment="Center" TextWrapping="Wrap" Margin="12,4,12,0"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="r" Property="Stroke" Value="{DynamicResource Accent}"/>
+                                                        <Setter TargetName="r" Property="Opacity" Value="1"/>
+                                                    </Trigger>
+                                                    <Trigger Property="Tag" Value="hi">
+                                                        <Setter TargetName="r" Property="Stroke" Value="{DynamicResource Accent}"/>
+                                                        <Setter TargetName="r" Property="Fill" Value="{DynamicResource AccentSoft}"/>
+                                                        <Setter TargetName="r" Property="Opacity" Value="1"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                    </Button>
+                                    <ScrollViewer x:Name="ConvScroll" Grid.Row="1" Style="{StaticResource ThinScroll}" Visibility="Collapsed">
+                                        <StackPanel x:Name="ConvList"/>
+                                    </ScrollViewer>
+                                </Grid>
+                            </Border>
+
+                            <Border Grid.Column="2" Style="{StaticResource Card}" Padding="12,8,8,10">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <DockPanel Margin="0,0,0,6">
+                                        <Button x:Name="ConvRecentBtn" DockPanel.Dock="Right" Style="{StaticResource PillBtn}" Content="Son dönüşümler" Margin="0"
+                                                Click="ConvRecent_Click" AutomationProperties.AutomationId="ConvRecentBtn"/>
+                                        <TextBlock x:Name="ConvRightTitle" Text="Neye dönüştürülsün?" FontSize="{DynamicResource F12}" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource SubFg}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    </DockPanel>
+                                    <ScrollViewer x:Name="ConvOptsScroll" Grid.Row="1" Style="{StaticResource ThinScroll}">
+                                        <StackPanel x:Name="ConvOpts" Margin="0,0,6,0"/>
+                                    </ScrollViewer>
+                                    <ScrollViewer x:Name="ConvRecentScroll" Grid.Row="1" Style="{StaticResource ThinScroll}" Visibility="Collapsed">
+                                        <StackPanel x:Name="ConvRecentList" Margin="0,0,6,0"/>
+                                    </ScrollViewer>
+                                    <DockPanel x:Name="ConvGoRow" Grid.Row="2" Margin="0,6,6,0">
+                                        <Button x:Name="ConvGo" DockPanel.Dock="Right" Style="{StaticResource AccentBtn}" Content="Dönüştür" Margin="0"
+                                                Click="ConvGo_Click" AutomationProperties.AutomationId="ConvGo"/>
+                                        <TextBlock x:Name="ConvGoHint" FontSize="{DynamicResource F11}" Foreground="{DynamicResource SubFg}" VerticalAlignment="Center"
+                                                   TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                    </DockPanel>
+                                </Grid>
+                            </Border>
                         </Grid>
 
                         <!-- ===================== ZAMANLAYICI: solda Odak (2/3), sağda PC kapatma (1/3). Bkz. MainWindow.Focus.cs ===================== -->
@@ -1478,6 +1612,11 @@
                                         <TextBlock Text="Uygulama" Style="{StaticResource Head}"/>
                                         <CheckBox x:Name="StartupCheck" Style="{StaticResource Toggle}" Margin="0,8,0,0" Click="Startup_Click">
                                             <TextBlock Text="Windows ile başlat" TextWrapping="Wrap"/>
+                                        </CheckBox>
+                                        <CheckBox x:Name="ConvFolderCheck" Style="{StaticResource Toggle}" Margin="0,8,0,0" Click="ConvFolder_Click"
+                                                  AutomationProperties.AutomationId="ConvFolderCheck"
+                                                  ToolTip="Kapalıyken dönüştürülen dosya orijinalin yanına kaydedilir">
+                                            <TextBlock Text="Dönüştürülenleri Belgeler\Tessa\Dönüştürülenler klasörüne kaydet" TextWrapping="Wrap"/>
                                         </CheckBox>
                                         <TextBlock x:Name="VersionText" Style="{StaticResource Sub}" Margin="0,8,0,4"/>
                                         <WrapPanel>
